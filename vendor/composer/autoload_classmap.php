@@ -6,6 +6,7 @@ $vendorDir = dirname(__DIR__);
 $baseDir = dirname($vendorDir);
 
 return array(
+    'Block_Finder\\Abilities' => $baseDir . '/classes/class-abilities.php',
     'Block_Finder\\CLI_Command' => $baseDir . '/classes/class-cli-command.php',
     'Block_Finder\\Dashboard' => $baseDir . '/classes/class-dashboard.php',
     'Block_Finder\\Enqueues' => $baseDir . '/classes/class-enqueues.php',
@@ -14,6 +15,7 @@ return array(
     'Block_Finder\\REST_Usage_Controller' => $baseDir . '/classes/class-rest-usage-controller.php',
     'Block_Finder\\Result_Access' => $baseDir . '/classes/class-result-access.php',
     'Block_Finder\\Search_Service' => $baseDir . '/classes/class-search-service.php',
+    'Block_Finder\\Usage_Service' => $baseDir . '/classes/class-usage-service.php',
     'Composer\\InstalledVersions' => $vendorDir . '/composer/InstalledVersions.php',
     'PHPCSUtils\\AbstractSniffs\\AbstractArrayDeclarationSniff' => $vendorDir . '/phpcsstandards/phpcsutils/PHPCSUtils/AbstractSniffs/AbstractArrayDeclarationSniff.php',
     'PHPCSUtils\\BackCompat\\BCFile' => $vendorDir . '/phpcsstandards/phpcsutils/PHPCSUtils/BackCompat/BCFile.php',

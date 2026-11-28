@@ -21,7 +21,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 
 **Content editors and site managers** — need to update every post that uses a specific call-to-action block? Wondering which pages are still using a block you're about to change? Block Finder gives you the answer in seconds, with one-click access to edit each result.
 
-**Developers and theme builders** — auditing block usage across templates and template parts in the Site Editor, checking registered patterns, or running automated checks from the command line. Block Finder has you covered.
+**Developers and theme builders** — auditing block usage across templates and template parts in the Site Editor, checking registered patterns, running automated checks from the command line, or letting an AI agent answer "where is this block used?". Block Finder has you covered.
 
 = Features =
 
@@ -54,6 +54,8 @@ No more manually opening posts one by one hoping to find the right block. Block 
 **Template and template part search** — find blocks inside Site Editor templates on any block theme. Both file-based and database-stored templates are included.
 
 **Pattern search** — covers user-saved synced patterns and every pattern registered by your theme or plugins via `WP_Block_Patterns_Registry`, not just the ones saved to the database.
+
+**Abilities API** — on WordPress 6.9 and later, Block Finder registers a read-only `block-finder/find-block-usage` ability. AI agents connected through the WordPress MCP adapter, and any plugin using the Abilities API, can ask where a block is used and get the same results as the dashboard, limited to content the user can edit.
 
 **Developer hooks** — extend or modify search behaviour without touching plugin code:
 

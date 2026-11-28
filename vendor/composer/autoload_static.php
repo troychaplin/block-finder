@@ -21,6 +21,7 @@ class ComposerStaticInitdbdfd2d040794260459cda55b39319e6
     );
 
     public static $classMap = array (
+        'Block_Finder\\Abilities' => __DIR__ . '/../..' . '/classes/class-abilities.php',
         'Block_Finder\\CLI_Command' => __DIR__ . '/../..' . '/classes/class-cli-command.php',
         'Block_Finder\\Dashboard' => __DIR__ . '/../..' . '/classes/class-dashboard.php',
         'Block_Finder\\Enqueues' => __DIR__ . '/../..' . '/classes/class-enqueues.php',
@@ -29,6 +30,7 @@ class ComposerStaticInitdbdfd2d040794260459cda55b39319e6
         'Block_Finder\\REST_Usage_Controller' => __DIR__ . '/../..' . '/classes/class-rest-usage-controller.php',
         'Block_Finder\\Result_Access' => __DIR__ . '/../..' . '/classes/class-result-access.php',
         'Block_Finder\\Search_Service' => __DIR__ . '/../..' . '/classes/class-search-service.php',
+        'Block_Finder\\Usage_Service' => __DIR__ . '/../..' . '/classes/class-usage-service.php',
         'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
         'PHPCSUtils\\AbstractSniffs\\AbstractArrayDeclarationSniff' => __DIR__ . '/..' . '/phpcsstandards/phpcsutils/PHPCSUtils/AbstractSniffs/AbstractArrayDeclarationSniff.php',
         'PHPCSUtils\\BackCompat\\BCFile' => __DIR__ . '/..' . '/phpcsstandards/phpcsutils/PHPCSUtils/BackCompat/BCFile.php',

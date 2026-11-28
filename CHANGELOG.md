@@ -18,6 +18,7 @@ Prefix the change with one of these keywords:
 
 ### Added
 
+-   Abilities API support (WordPress 6.9+): a read-only `block-finder/find-block-usage` ability, so AI agents (via the WordPress MCP adapter), the command palette and other plugins can ask where a block is used. It takes the same arguments as REST v2, returns the same items with totals, and applies the same permissions. Shown in the REST API (`/wp-abilities/v1`) and to the MCP adapter. On older WordPress versions it is simply not registered
 -   Search by block style: pick a style such as Button › Outline to count only blocks using it. The default style also matches blocks with no style class. Styles come from `block.json` and `register_block_style()`. REST `style`, CLI `--style`
 -   Search by block variation, for variations registered on the server (e.g. Navigation Link › Page link, Template Part areas, and theme or plugin variations). REST `variation`, CLI `--variation`
 -   Attribute matching for anything else, including variations that are only registered in the editor's JavaScript: REST `attributes[providerNameSlug]=youtube`, CLI `--attr=providerNameSlug=youtube`. Dot paths reach nested values (`layout.type=flex`), and unsaved attributes fall back to the block's default
@@ -44,6 +45,7 @@ Prefix the change with one of these keywords:
 
 ### Changed
 
+-   REST v2 and the ability share one `Usage_Service` for validation, permission scoping, filtering, sorting and paging
 -   **Requires WordPress 6.7 or later**
 -   Template and template part edit links use the Site Editor's current URL format (`site-editor.php?p=/wp_template/{id}&canvas=edit`); registered pattern links open the Site Editor patterns screen
 -   Results appear as soon as a block is picked; there is no separate Find Block button

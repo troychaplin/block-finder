@@ -41,3 +41,4 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 ( new Block_Finder\Enqueues( __DIR__ . '/build' ) )->init();
 ( new Block_Finder\Dashboard() )->init();
 ( new Block_Finder\REST_Usage_Controller( $block_finder_search_service ) )->init();
+( new Block_Finder\Abilities( $block_finder_search_service ) )->init();
