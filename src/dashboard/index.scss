@@ -11,6 +11,12 @@
 	}
 }
 
+.block-finder-match {
+	display: grid;
+	gap: 12px;
+	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
 .block-finder-intro,
 .block-finder-empty {
 	color: #646970;

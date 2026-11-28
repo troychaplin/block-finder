@@ -44,7 +44,10 @@ class Test_Dashboard extends WP_UnitTestCase {
 
 		$settings = ( new Dashboard() )->get_settings();
 
-		$this->assertSame( array( 'blocks', 'sources', 'postTypes', 'statuses' ), array_keys( $settings ) );
+		$this->assertSame( array( 'blocks', 'blockFilters', 'sources', 'postTypes', 'statuses' ), array_keys( $settings ) );
+		$this->assertContains( 'outline', wp_list_pluck( $settings['blockFilters']['core/button']['styles'], 'value' ) );
+		$this->assertContains( 'page', wp_list_pluck( $settings['blockFilters']['core/navigation-link']['variations'], 'value' ) );
+		$this->assertArrayNotHasKey( 'core/paragraph', $settings['blockFilters'], 'Blocks without variations or styles are omitted.' );
 		$this->assertContains( 'post', wp_list_pluck( $settings['postTypes'], 'value' ) );
 		$this->assertSame( array( 'publish', 'draft', 'pending', 'future', 'private' ), wp_list_pluck( $settings['statuses'], 'value' ) );
 

@@ -889,4 +889,123 @@ class Test_Search_Service extends WP_UnitTestCase {
 
 		unregister_sidebar( 'bf-sidebar' );
 	}
+
+	/**
+	 * Count the matching instances for a block in one post.
+	 *
+	 * @param string $block   Block name.
+	 * @param int    $post_id Post ID.
+	 * @param array  $filters Attribute / style filters.
+	 * @return int|null Instance count, or null when the post isn't in the results.
+	 */
+	private function count_matches( $block, $post_id, $filters ) {
+		$row = $this->find_row( $this->service->search( $block, 'all', array( 'publish' ), array( 'posts' ), false, $filters ), $post_id );
+		return $row ? count( $row['block_instances'] ) : null;
+	}
+
+	/**
+	 * Attribute filters keep only matching instances, and drop posts with none.
+	 */
+	public function test_attribute_filter() {
+		$embed = static fn( $provider ) => '<!-- wp:embed {"url":"https://example.com","providerNameSlug":"' . $provider . '"} /-->';
+
+		$mixed      = self::factory()->post->create( array( 'post_content' => $embed( 'youtube' ) . $embed( 'vimeo' ) . $embed( 'youtube' ) ) );
+		$vimeo_only = self::factory()->post->create( array( 'post_content' => $embed( 'vimeo' ) ) );
+		$youtube    = array( 'attributes' => array( 'providerNameSlug' => 'youtube' ) );
+
+		$this->assertSame( 2, $this->count_matches( 'core/embed', $mixed, $youtube ) );
+		$this->assertNull( $this->count_matches( 'core/embed', $vimeo_only, $youtube ) );
+		$this->assertSame( 3, $this->count_matches( 'core/embed', $mixed, array() ), 'No filter counts every instance.' );
+	}
+
+	/**
+	 * Dot paths reach nested attribute values.
+	 */
+	public function test_attribute_filter_dot_path() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_content' => '<!-- wp:group {"layout":{"type":"flex"}} --><div class="wp-block-group"></div><!-- /wp:group -->'
+					. '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"></div><!-- /wp:group -->',
+			)
+		);
+
+		$this->assertSame( 1, $this->count_matches( 'core/group', $post_id, array( 'attributes' => array( 'layout.type' => 'flex' ) ) ) );
+	}
+
+	/**
+	 * Unsaved attributes fall back to the block's default, and string values match scalars.
+	 */
+	public function test_attribute_filter_defaults_and_types() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_content' => '<!-- wp:heading --><h2 class="wp-block-heading">A</h2><!-- /wp:heading -->'
+					. '<!-- wp:heading {"level":3} --><h3 class="wp-block-heading">B</h3><!-- /wp:heading -->'
+					. '<!-- wp:block-finder-test/target {"flag":true} /-->',
+			)
+		);
+
+		$this->assertSame( 1, $this->count_matches( 'core/heading', $post_id, array( 'attributes' => array( 'level' => '2' ) ) ), 'The default level is 2.' );
+		$this->assertSame( 1, $this->count_matches( 'core/heading', $post_id, array( 'attributes' => array( 'level' => 3 ) ) ) );
+		$this->assertSame( 1, $this->count_matches( self::TARGET, $post_id, array( 'attributes' => array( 'flag' => 'true' ) ) ) );
+		$this->assertNull( $this->count_matches( self::TARGET, $post_id, array( 'attributes' => array( 'flag' => 'false' ) ) ) );
+	}
+
+	/**
+	 * Style filters match the is-style class, and the default style matches unstyled blocks.
+	 */
+	public function test_style_filter() {
+		$button  = static fn( $class_name ) => '<!-- wp:button' . ( $class_name ? ' {"className":"' . $class_name . '"}' : '' ) . ' --><div class="wp-block-button"><a class="wp-block-button__link">x</a></div><!-- /wp:button -->';
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => $button( '' ) . $button( 'is-style-outline' ) . $button( 'extra is-style-outline' ) . $button( 'is-style-fill' ) )
+		);
+
+		$this->assertSame( 2, $this->count_matches( 'core/button', $post_id, array( 'style' => 'outline' ) ) );
+		$this->assertSame( 2, $this->count_matches( 'core/button', $post_id, array( 'style' => 'fill' ) ), 'Fill is the default: unstyled and explicit fill buttons.' );
+	}
+
+	/**
+	 * Registered variations resolve to the attributes that identify them.
+	 */
+	public function test_variation_attributes() {
+		$this->assertSame(
+			array(
+				'type' => 'page',
+				'kind' => 'post-type',
+			),
+			Search_Service::get_variation_attributes( 'core/navigation-link', 'page' )
+		);
+		$this->assertNull( Search_Service::get_variation_attributes( 'core/navigation-link', 'nope' ) );
+		$this->assertNull( Search_Service::get_variation_attributes( 'block-finder-test/unregistered', 'x' ) );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_content' => '<!-- wp:navigation-link {"label":"About","type":"page","kind":"post-type","id":2} /-->'
+					. '<!-- wp:navigation-link {"label":"News","type":"post","kind":"post-type","id":1} /-->',
+			)
+		);
+
+		$filters = array( 'attributes' => Search_Service::get_variation_attributes( 'core/navigation-link', 'page' ) );
+		$this->assertSame( 1, $this->count_matches( 'core/navigation-link', $post_id, $filters ) );
+	}
+
+	/**
+	 * Block styles combine block.json styles and register_block_style().
+	 */
+	public function test_get_block_styles() {
+		register_block_style(
+			'core/button',
+			array(
+				'name'  => 'bf-pill',
+				'label' => 'BF Pill',
+			)
+		);
+
+		$styles = wp_list_pluck( Search_Service::get_block_styles( 'core/button' ), 'isDefault', 'name' );
+
+		$this->assertTrue( $styles['fill'] );
+		$this->assertFalse( $styles['outline'] );
+		$this->assertArrayHasKey( 'bf-pill', $styles );
+
+		unregister_block_style( 'core/button', 'bf-pill' );
+	}
 }

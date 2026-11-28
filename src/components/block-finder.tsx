@@ -1,9 +1,10 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from '@wordpress/element';
-import { Notice, Spinner, ToggleControl } from '@wordpress/components';
+import { Notice, SelectControl, Spinner, ToggleControl } from '@wordpress/components';
 import { speak } from '@wordpress/a11y';
 import type { View } from '@wordpress/dataviews/wp';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import type { Settings, UsageItem } from '../types';
+import type { SearchOptions, Settings, UsageItem } from '../types';
+import { DEFAULT_SEARCH_OPTIONS } from '../types';
 import { fetchUsage } from '../api';
 import BlockPicker from './block-picker';
 import { DEFAULT_VIEW, viewToQuery } from '../query';
@@ -30,7 +31,18 @@ interface BlockFinderProps {
 export default function BlockFinder({ settings, initialBlock = null }: BlockFinderProps) {
 	const [block, setBlock] = useState<string | null>(initialBlock);
 	const [view, setView] = useState<View>(DEFAULT_VIEW);
-	const [followReferences, setFollowReferences] = useState(false);
+	const [options, setOptions] = useState<SearchOptions>(DEFAULT_SEARCH_OPTIONS);
+	const blockFilters = block ? settings.blockFilters?.[block] : undefined;
+
+	/**
+	 * Update search options and go back to the first page.
+	 *
+	 * @param changes Options to change.
+	 */
+	const updateOptions = (changes: Partial<SearchOptions>) => {
+		setOptions(current => ({ ...current, ...changes }));
+		setView(current => ({ ...current, page: 1 }));
+	};
 	const [items, setItems] = useState<UsageItem[]>([]);
 	const [total, setTotal] = useState(0);
 	const [totalPages, setTotalPages] = useState(0);
@@ -44,8 +56,8 @@ export default function BlockFinder({ settings, initialBlock = null }: BlockFind
 	}, [block, settings.blocks]);
 
 	const query = useMemo(
-		() => (block ? viewToQuery(block, view, settings, followReferences) : null),
-		[block, view, settings, followReferences]
+		() => (block ? viewToQuery(block, view, settings, options) : null),
+		[block, view, settings, options]
 	);
 
 	useEffect(() => {
@@ -103,9 +115,42 @@ export default function BlockFinder({ settings, initialBlock = null }: BlockFind
 				value={block}
 				onChange={next => {
 					setBlock(next);
-					setView(current => ({ ...current, page: 1 }));
+					// Variations, styles and attributes belong to the previous block.
+					updateOptions({ variation: '', style: '', attributes: {} });
 				}}
 			/>
+
+			{blockFilters &&
+				(blockFilters.variations.length > 0 || blockFilters.styles.length > 0) && (
+					<div className="block-finder-match">
+						{blockFilters.variations.length > 0 && (
+							<SelectControl
+								__next40pxDefaultSize
+								__nextHasNoMarginBottom
+								label={__('Variation', 'block-finder')}
+								value={options.variation}
+								options={[
+									{ value: '', label: __('Any variation', 'block-finder') },
+									...blockFilters.variations,
+								]}
+								onChange={variation => updateOptions({ variation })}
+							/>
+						)}
+						{blockFilters.styles.length > 0 && (
+							<SelectControl
+								__next40pxDefaultSize
+								__nextHasNoMarginBottom
+								label={__('Style', 'block-finder')}
+								value={options.style}
+								options={[
+									{ value: '', label: __('Any style', 'block-finder') },
+									...blockFilters.styles,
+								]}
+								onChange={style => updateOptions({ style })}
+							/>
+						)}
+					</div>
+				)}
 
 			<ToggleControl
 				__nextHasNoMarginBottom
@@ -114,11 +159,8 @@ export default function BlockFinder({ settings, initialBlock = null }: BlockFind
 					'Also find the block where content shows it through a synced pattern, template part or navigation menu.',
 					'block-finder'
 				)}
-				checked={followReferences}
-				onChange={checked => {
-					setFollowReferences(checked);
-					setView(current => ({ ...current, page: 1 }));
-				}}
+				checked={options.followReferences}
+				onChange={followReferences => updateOptions({ followReferences })}
 			/>
 
 			{error && (
@@ -131,7 +173,7 @@ export default function BlockFinder({ settings, initialBlock = null }: BlockFind
 				<Suspense fallback={<Spinner />}>
 					<UsageView
 						block={block}
-						followReferences={followReferences}
+						options={options}
 						blockLabel={blockLabel}
 						settings={settings}
 						items={items}

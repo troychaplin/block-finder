@@ -18,6 +18,10 @@ Prefix the change with one of these keywords:
 
 ### Added
 
+-   Search by block style: pick a style such as Button › Outline to count only blocks using it. The default style also matches blocks with no style class. Styles come from `block.json` and `register_block_style()`. REST `style`, CLI `--style`
+-   Search by block variation, for variations registered on the server (e.g. Navigation Link › Page link, Template Part areas, and theme or plugin variations). REST `variation`, CLI `--variation`
+-   Attribute matching for anything else, including variations that are only registered in the editor's JavaScript: REST `attributes[providerNameSlug]=youtube`, CLI `--attr=providerNameSlug=youtube`. Dot paths reach nested values (`layout.type=flex`), and unsaved attributes fall back to the block's default
+-   The `Search_Service::search()` method accepts a sixth `$filters` argument (`attributes`, `style`)
 -   Navigation menus source (`navigation`): searches `wp_navigation` menus on block themes and links to them in the Site Editor
 -   Widgets source (`widgets`): searches block widgets placed in widget areas on classic themes and links to the Widgets screen. Saving widgets refreshes cached results
 -   Optional "Include synced patterns, template parts and menus" search: also finds the block where content shows it through a synced pattern (`core/block`), template part or navigation menu, following nested references. Available as a toggle in the widget, `follow_references` in REST v2, and `--follow-references` in the CLI. Off by default

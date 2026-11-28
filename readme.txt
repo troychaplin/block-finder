@@ -32,6 +32,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 * Search Posts, Patterns, Templates, Template parts, Navigation menus, and Widgets at once, or filter to just the sources you need
 * Filter by post type and post status — include drafts, pending, scheduled, and private content alongside published
 * Optionally include blocks shown through synced patterns, template parts, and navigation menus
+* Narrow a search to one block style (such as outline buttons) or block variation
 
 **Understand what you find:**
 
@@ -48,7 +49,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 
 = For Developers and Theme Builders =
 
-**WP-CLI** — run `wp block-finder search <block>` from the command line. Accepts a block name or a namespace wildcard (`my-plugin/*`), and supports `--post-type`, `--post-status`, `--sources`, `--follow-references`, and `--format=table|json|csv|count|ids`. Use `--format=count` in CI pipelines or `--format=csv` for export and audit reports.
+**WP-CLI** — run `wp block-finder search <block>` from the command line. Accepts a block name or a namespace wildcard (`my-plugin/*`), and supports `--post-type`, `--post-status`, `--sources`, `--style`, `--variation`, `--attr`, `--follow-references`, and `--format=table|json|csv|count|ids`. Use `--format=count` in CI pipelines or `--format=csv` for export and audit reports.
 
 **Template and template part search** — find blocks inside Site Editor templates on any block theme. Both file-based and database-stored templates are included.
 
@@ -59,7 +60,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 * `block_finder_sources` — add or remove sources before the search runs
 * `block_finder_results` — modify the assembled result set before it is returned
 
-**REST API** — `GET /wp-json/block-finder/v2/usage?block=core/heading` returns JSON results with standard `X-WP-Total` / `X-WP-TotalPages` headers, and supports `sources`, `post_type`, `post_status`, `follow_references`, `nested`, `search`, `orderby`, `order`, `page`, `per_page`, and `_fields`. Requires the `edit_posts` capability; results only include content the current user can edit.
+**REST API** — `GET /wp-json/block-finder/v2/usage?block=core/heading` returns JSON results with standard `X-WP-Total` / `X-WP-TotalPages` headers, and supports `sources`, `post_type`, `post_status`, `style`, `variation`, `attributes`, `follow_references`, `nested`, `search`, `orderby`, `order`, `page`, `per_page`, and `_fields`. Requires the `edit_posts` capability; results only include content the current user can edit.
 
 == Installation ==
 
@@ -80,6 +81,10 @@ Yes. Type the block's full name, such as `my-plugin/testimonial`, and choose "Se
 = Does it find blocks inside synced patterns? =
 
 Turn on "Include synced patterns, template parts and menus" to also find posts and templates that show the block through a synced pattern, template part, or navigation menu. Results say where the block came from, such as "in synced pattern “Footer CTA”". Blocks inside theme or plugin patterns are always found. Synced patterns themselves can also be searched directly with the Patterns source.
+
+= Can I find a specific kind of block, like outline buttons or YouTube embeds? =
+
+Yes. When the block you pick has styles or server-registered variations, Style and Variation menus appear. Many core variations, such as embed providers, only exist in the editor; for those, use the REST API (`attributes[providerNameSlug]=youtube`) or WP-CLI (`--attr=providerNameSlug=youtube`).
 
 = Which sources can I search? =
 

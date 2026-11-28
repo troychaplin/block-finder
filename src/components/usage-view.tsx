@@ -4,7 +4,7 @@ import { DataViews } from '@wordpress/dataviews/wp';
 import type { Action, Field, View } from '@wordpress/dataviews/wp';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { download, external, pencil } from '@wordpress/icons';
-import type { Instance, Option, ReferenceType, Settings, UsageItem } from '../types';
+import type { Instance, Option, ReferenceType, SearchOptions, Settings, UsageItem } from '../types';
 import { viewToQuery } from '../query';
 
 const DEFAULT_LAYOUTS = { table: {}, list: {} };
@@ -74,7 +74,7 @@ function Locations({ item }: { item: UsageItem }) {
 
 interface UsageViewProps {
 	block: string;
-	followReferences: boolean;
+	options: SearchOptions;
 	blockLabel: string;
 	settings: Settings;
 	items: UsageItem[];
@@ -87,7 +87,7 @@ interface UsageViewProps {
 
 export default function UsageView({
 	block,
-	followReferences,
+	options,
 	blockLabel,
 	settings,
 	items,
@@ -218,7 +218,7 @@ export default function UsageView({
 	async function exportCsv() {
 		setIsExporting(true);
 		try {
-			const all = await fetchAllUsage(viewToQuery(block, view, settings, followReferences));
+			const all = await fetchAllUsage(viewToQuery(block, view, settings, options));
 			const rows: Array<Array<string | number>> = [
 				[
 					__('Title', 'block-finder'),

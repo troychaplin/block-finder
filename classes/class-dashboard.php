@@ -57,7 +57,7 @@ class Dashboard {
 	/**
 	 * Settings for the React app.
 	 *
-	 * @return array{blocks: array, sources: array, postTypes: array, statuses: array}
+	 * @return array{blocks: array, blockFilters: array, sources: array, postTypes: array, statuses: array}
 	 */
 	public function get_settings() {
 		$sources = array(
@@ -111,11 +111,53 @@ class Dashboard {
 		}
 
 		return array(
-			'blocks'    => $this->get_block_options(),
-			'sources'   => $sources,
-			'postTypes' => $post_types,
-			'statuses'  => $statuses,
+			'blocks'       => $this->get_block_options(),
+			'blockFilters' => $this->get_block_filters(),
+			'sources'      => $sources,
+			'postTypes'    => $post_types,
+			'statuses'     => $statuses,
 		);
+	}
+
+	/**
+	 * Registered variations and styles for the blocks that have any, keyed by block name.
+	 *
+	 * Only variations registered on the server are listed; most core variations (such as
+	 * embed providers) are registered in the editor's JavaScript.
+	 *
+	 * @return array<string, array{variations: array, styles: array}>
+	 */
+	public function get_block_filters() {
+		$filters = array();
+
+		foreach ( WP_Block_Type_Registry::get_instance()->get_all_registered() as $block_name => $block_type ) {
+			$variations = array();
+			foreach ( $block_type->get_variations() as $variation ) {
+				if ( ! empty( $variation['name'] ) ) {
+					$variations[] = array(
+						'value' => $variation['name'],
+						'label' => (string) ( $variation['title'] ?? $variation['name'] ),
+					);
+				}
+			}
+
+			$styles = array();
+			foreach ( Search_Service::get_block_styles( $block_name ) as $style ) {
+				$styles[] = array(
+					'value' => $style['name'],
+					'label' => $style['label'],
+				);
+			}
+
+			if ( $variations || $styles ) {
+				$filters[ $block_name ] = array(
+					'variations' => $variations,
+					'styles'     => $styles,
+				);
+			}
+		}
+
+		return $filters;
 	}
 
 	/**

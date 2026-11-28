@@ -397,4 +397,72 @@ class Test_REST_Usage_Controller extends WP_UnitTestCase {
 		$contributor = $this->get_as( 'contributor', array( 'sources' => array( 'navigation', 'widgets' ) ) )->get_data();
 		$this->assertSame( array(), $contributor );
 	}
+
+	/**
+	 * Attribute, style and variation params filter instances; bad variations are rejected.
+	 */
+	public function test_instance_filters() {
+		self::factory()->post->create(
+			array(
+				'post_title'   => 'Buttons',
+				'post_content' => '<!-- wp:button {"className":"is-style-outline"} --><div class="wp-block-button"></div><!-- /wp:button -->'
+					. '<!-- wp:button --><div class="wp-block-button"></div><!-- /wp:button -->'
+					. '<!-- wp:navigation-link {"label":"About","type":"page","kind":"post-type"} /-->',
+			)
+		);
+
+		$outline = $this->get_as(
+			'administrator',
+			array(
+				'block' => 'core/button',
+				'style' => 'outline',
+			)
+		)->get_data();
+		$this->assertSame( 1, $outline[0]['count'] );
+
+		$by_attribute = $this->get_as(
+			'administrator',
+			array(
+				'block'      => 'core/button',
+				'attributes' => array( 'className' => 'is-style-outline' ),
+			)
+		)->get_data();
+		$this->assertSame( 1, $by_attribute[0]['count'] );
+
+		$pages = $this->get_as(
+			'administrator',
+			array(
+				'block'     => 'core/navigation-link',
+				'variation' => 'page',
+			)
+		)->get_data();
+		$this->assertCount( 1, $pages );
+
+		$posts = $this->get_as(
+			'administrator',
+			array(
+				'block'     => 'core/navigation-link',
+				'variation' => 'post',
+			)
+		)->get_data();
+		$this->assertSame( array(), $posts );
+
+		$unknown = $this->get_as(
+			'administrator',
+			array(
+				'block'     => 'core/navigation-link',
+				'variation' => 'nope',
+			)
+		);
+		$this->assertSame( 400, $unknown->get_status() );
+
+		$wildcard = $this->get_as(
+			'administrator',
+			array(
+				'block'     => 'core/*',
+				'variation' => 'page',
+			)
+		);
+		$this->assertSame( 400, $wildcard->get_status() );
+	}
 }

@@ -6,8 +6,17 @@ export interface Option {
 /**
  * Settings printed by Dashboard::get_settings().
  */
+export interface BlockFilterOptions {
+	variations: Option[];
+	styles: Option[];
+}
+
 export interface Settings {
 	blocks: Option[];
+	/**
+	 * Server-registered variations and styles, for blocks that have any.
+	 */
+	blockFilters: Record<string, BlockFilterOptions>;
 	sources: Option[];
 	postTypes: Option[];
 	statuses: Option[];
@@ -58,6 +67,9 @@ export interface UsageQuery {
 	post_status: string[];
 	nested: boolean;
 	follow_references: boolean;
+	variation?: string;
+	style?: string;
+	attributes?: Record<string, string | number | boolean>;
 	search: string;
 	orderby: 'title' | 'count';
 	order: 'asc' | 'desc';
@@ -70,3 +82,23 @@ export interface UsagePage {
 	total: number;
 	totalPages: number;
 }
+
+/**
+ * Search options outside the DataViews view: what counts as a match.
+ */
+export interface SearchOptions {
+	followReferences: boolean;
+	variation: string;
+	style: string;
+	/**
+	 * Attribute values to match, e.g. from the editor's active block variation.
+	 */
+	attributes: Record<string, string | number | boolean>;
+}
+
+export const DEFAULT_SEARCH_OPTIONS: SearchOptions = {
+	followReferences: false,
+	variation: '',
+	style: '',
+	attributes: {},
+};

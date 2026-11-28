@@ -80,6 +80,15 @@ class CLI_Command {
 	 * default: posts
 	 * ---
 	 *
+	 * [--variation=<name>]
+	 * : Only count instances of this registered block variation, e.g. "post" for core/navigation-link.
+	 *
+	 * [--style=<name>]
+	 * : Only count instances using this block style, e.g. "outline" for core/button.
+	 *
+	 * [--attr=<list>]
+	 * : Only count instances whose attributes have these values. Comma-separated key=value pairs; dot paths reach nested values, e.g. providerNameSlug=youtube or layout.type=flex.
+	 *
 	 * [--follow-references]
 	 * : Also find the block inside synced patterns, template parts and navigation menus that the content references.
 	 *
@@ -127,6 +136,12 @@ class CLI_Command {
 	 *     # Every block from one plugin, even if the plugin is deactivated
 	 *     $ wp block-finder search 'my-plugin/*' --format=count
 	 *
+	 *     # YouTube embeds only
+	 *     $ wp block-finder search core/embed --attr=providerNameSlug=youtube
+	 *
+	 *     # Outline buttons
+	 *     $ wp block-finder search core/button --style=outline --format=count
+	 *
 	 *     # Count posts that show a block through a synced pattern or template part too
 	 *     $ wp block-finder search core/button --follow-references --format=count
 	 *
@@ -152,7 +167,23 @@ class CLI_Command {
 		$sources    = $this->parse_sources_list( (string) ( $assoc_args['sources'] ?? 'posts' ) );
 
 		$follow  = (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'follow-references', false );
-		$results = $this->search_service->search( $block, $post_type, $statuses, $sources, $follow );
+		$filters = array(
+			'attributes' => $this->parse_attribute_list( (string) ( $assoc_args['attr'] ?? '' ) ),
+			'style'      => (string) ( $assoc_args['style'] ?? '' ),
+		);
+
+		if ( ! empty( $assoc_args['variation'] ) ) {
+			if ( Search_Service::is_wildcard( $block ) ) {
+				WP_CLI::error( '--variation can only be used with a specific block, not a wildcard.' );
+			}
+			$variation_attributes = Search_Service::get_variation_attributes( $block, (string) $assoc_args['variation'] );
+			if ( null === $variation_attributes ) {
+				WP_CLI::error( sprintf( 'The %s block has no registered variation named "%s".', $block, $assoc_args['variation'] ) );
+			}
+			$filters['attributes'] = array_merge( $variation_attributes, $filters['attributes'] );
+		}
+
+		$results = $this->search_service->search( $block, $post_type, $statuses, $sources, $follow, $filters );
 
 		if ( 'nested' === $filter ) {
 			$results = array_values(
@@ -212,6 +243,26 @@ class CLI_Command {
 			'nested' => $nested,
 			'url'    => $result['edit_link'],
 		);
+	}
+
+	/**
+	 * Parse `key=value,key2=value2` into an attribute filter.
+	 *
+	 * @param string $raw Comma-separated pairs.
+	 * @return array<string, string>
+	 */
+	private function parse_attribute_list( $raw ) {
+		$attributes = array();
+
+		foreach ( array_filter( array_map( 'trim', explode( ',', $raw ) ) ) as $pair ) {
+			if ( ! str_contains( $pair, '=' ) ) {
+				WP_CLI::error( sprintf( 'Invalid --attr value: %s. Use key=value.', $pair ) );
+			}
+			list( $key, $value ) = array_map( 'trim', explode( '=', $pair, 2 ) );
+			$attributes[ $key ]  = $value;
+		}
+
+		return $attributes;
 	}
 
 	/**

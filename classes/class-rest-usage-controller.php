@@ -121,6 +121,24 @@ class REST_Usage_Controller extends WP_REST_Controller {
 				),
 				'default'     => array( 'publish' ),
 			),
+			'variation'         => array(
+				'description'       => __( 'Only count instances of this registered block variation (e.g. "post" for core/navigation-link). Requires a specific block, not a wildcard.', 'block-finder' ),
+				'type'              => 'string',
+				'sanitize_callback' => 'sanitize_key',
+			),
+			'style'             => array(
+				'description'       => __( 'Only count instances using this block style (e.g. "outline" for core/button). The default style also matches blocks with no style class.', 'block-finder' ),
+				'type'              => 'string',
+				'sanitize_callback' => 'sanitize_key',
+			),
+			'attributes'        => array(
+				'description'          => __( 'Only count instances whose attributes have these values, e.g. attributes[providerNameSlug]=youtube. Dot paths reach nested values (attributes[layout.type]=flex). Unsaved attributes fall back to the block default.', 'block-finder' ),
+				'type'                 => 'object',
+				'additionalProperties' => array(
+					'type' => array( 'string', 'number', 'boolean' ),
+				),
+				'default'              => array(),
+			),
 			'follow_references' => array(
 				'description' => __( 'Also find the block inside synced patterns, template parts and navigation menus that the content references. Blocks inside registered patterns are always found.', 'block-finder' ),
 				'type'        => 'boolean',
@@ -189,6 +207,11 @@ class REST_Usage_Controller extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function get_items( $request ) {
+		$filters = $this->get_instance_filters( $request );
+		if ( is_wp_error( $filters ) ) {
+			return $filters;
+		}
+
 		$sources = Result_Access::filter_sources( (array) $request['sources'] );
 		$results = Result_Access::filter_results(
 			$this->search_service->search(
@@ -196,7 +219,8 @@ class REST_Usage_Controller extends WP_REST_Controller {
 				$request['post_type'],
 				(array) $request['post_status'],
 				$sources,
-				(bool) $request['follow_references']
+				(bool) $request['follow_references'],
+				$filters
 			)
 		);
 
@@ -228,6 +252,45 @@ class REST_Usage_Controller extends WP_REST_Controller {
 		$this->add_pagination_links( $response, $request, $page, $total_pages );
 
 		return $response;
+	}
+
+	/**
+	 * Build the attribute and style filters from the request, resolving `variation`
+	 * into the attributes that identify it. Explicit `attributes` win over the variation's.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array|WP_Error
+	 */
+	private function get_instance_filters( $request ) {
+		$attributes = (array) $request['attributes'];
+		$variation  = (string) $request['variation'];
+
+		if ( '' !== $variation ) {
+			if ( Search_Service::is_wildcard( $request['block'] ) ) {
+				return new WP_Error(
+					'rest_invalid_param',
+					__( 'A variation can only be used with a specific block, not a wildcard.', 'block-finder' ),
+					array( 'status' => 400 )
+				);
+			}
+
+			$variation_attributes = Search_Service::get_variation_attributes( $request['block'], $variation );
+			if ( null === $variation_attributes ) {
+				return new WP_Error(
+					'rest_invalid_param',
+					/* translators: 1: variation name, 2: block name */
+					sprintf( __( 'The %2$s block has no registered variation named "%1$s".', 'block-finder' ), $variation, $request['block'] ),
+					array( 'status' => 400 )
+				);
+			}
+
+			$attributes = array_merge( $variation_attributes, $attributes );
+		}
+
+		return array(
+			'attributes' => $attributes,
+			'style'      => (string) $request['style'],
+		);
 	}
 
 	/**

@@ -1,5 +1,6 @@
 import type { View } from '@wordpress/dataviews/wp';
-import type { Settings, UsageQuery } from './types';
+import type { SearchOptions, Settings, UsageQuery } from './types';
+import { DEFAULT_SEARCH_OPTIONS } from './types';
 
 /**
  * Source values in items map to these `sources` request values.
@@ -34,17 +35,17 @@ export const DEFAULT_VIEW: View = {
  *
  * An empty or removed source / status filter means "any".
  *
- * @param block            Block being searched.
- * @param view             Current view.
- * @param settings         Widget settings.
- * @param followReferences Whether to follow synced pattern, template part and navigation references.
+ * @param block    Block being searched.
+ * @param view     Current view.
+ * @param settings Widget settings.
+ * @param options  Search options outside the view (references, variation, style, attributes).
  * @return Query args.
  */
 export function viewToQuery(
 	block: string,
 	view: View,
 	settings: Settings,
-	followReferences = false
+	options: SearchOptions = DEFAULT_SEARCH_OPTIONS
 ): UsageQuery {
 	const filter = (field: string) =>
 		(view.filters ?? []).find(f => f.field === field && f.value !== undefined);
@@ -62,7 +63,10 @@ export function viewToQuery(
 		post_type: filter('post_type')?.value || 'all',
 		post_status: statusValues,
 		nested: filter('nested')?.value === 'yes',
-		follow_references: followReferences,
+		follow_references: options.followReferences,
+		variation: options.variation || undefined,
+		style: options.style || undefined,
+		attributes: Object.keys(options.attributes).length ? options.attributes : undefined,
 		search: view.search ?? '',
 		orderby: view.sort?.field === 'count' ? 'count' : 'title',
 		order: view.sort?.direction === 'desc' ? 'desc' : 'asc',

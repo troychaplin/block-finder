@@ -108,6 +108,21 @@ class Search_Service {
 	private $follow_references = false;
 
 	/**
+	 * Attribute values instances must match for the search in progress, keyed by
+	 * attribute name (dot paths reach into objects, e.g. `layout.type`).
+	 *
+	 * @var array<string, mixed>
+	 */
+	private $attribute_filter = array();
+
+	/**
+	 * Block style instances must use for the search in progress, or '' for any.
+	 *
+	 * @var string
+	 */
+	private $style_filter = '';
+
+	/**
 	 * Memo key prefix for the search in progress: cache generation plus registry
 	 * signature, computed once per search() call.
 	 *
@@ -162,15 +177,24 @@ class Search_Service {
 	 * @param string[] $sources           Subset of: posts, patterns, templates, parts, navigation, widgets. Defaults to ["posts"].
 	 * @param bool     $follow_references Also find the block inside synced patterns, template parts
 	 *                                    and navigation menus that the content references.
+	 * @param array    $filters {
+	 *     Optional. Only count instances that match these.
+	 *
+	 *     @type array<string, mixed> $attributes Attribute values, keyed by name or dot path.
+	 *     @type string               $style      Block style name (the `is-style-*` class).
+	 * }
 	 * @return array
 	 */
-	public function search( $block, $post_type, $post_status, $sources = array( 'posts' ), $follow_references = false ) {
+	public function search( $block, $post_type, $post_status, $sources = array( 'posts' ), $follow_references = false, $filters = array() ) {
 		if ( empty( $sources ) ) {
 			return array();
 		}
 
 		$this->follow_references = (bool) $follow_references;
-		$this->memo_scope        = $this->get_generation() . '|' . $this->get_registry_signature();
+		$this->attribute_filter  = (array) ( $filters['attributes'] ?? array() );
+		$this->style_filter      = (string) ( $filters['style'] ?? '' );
+		ksort( $this->attribute_filter );
+		$this->memo_scope = $this->get_generation() . '|' . $this->get_registry_signature();
 
 		$cache_key = $this->get_cache_key( $block, $post_type, $post_status, $sources );
 		$results   = get_transient( $cache_key );
@@ -874,6 +898,179 @@ class Search_Service {
 	}
 
 	/**
+	 * Resolve a registered block variation into the attribute values that identify it.
+	 *
+	 * Uses the variation's `isActive` attribute names when it declares them (the
+	 * array form; a function can't be registered in PHP), otherwise every attribute
+	 * the variation sets, which is how the editor detects active variations.
+	 *
+	 * @param string $block     Block name.
+	 * @param string $variation Variation name.
+	 * @return array<string, mixed>|null Attribute values, or null when the variation isn't registered.
+	 */
+	public static function get_variation_attributes( $block, $variation ) {
+		$type = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
+		if ( ! $type ) {
+			return null;
+		}
+
+		foreach ( $type->get_variations() as $candidate ) {
+			if ( ( $candidate['name'] ?? '' ) !== $variation ) {
+				continue;
+			}
+
+			$attributes = (array) ( $candidate['attributes'] ?? array() );
+			$keys       = is_array( $candidate['isActive'] ?? null ) ? $candidate['isActive'] : array_keys( $attributes );
+			$result     = array();
+
+			foreach ( $keys as $key ) {
+				$value = self::get_path( $attributes, (string) $key );
+				if ( null !== $value ) {
+					$result[ (string) $key ] = $value;
+				}
+			}
+
+			return $result;
+		}
+
+		return null;
+	}
+
+	/**
+	 * Whether a parsed block satisfies the attribute and style filters of the search in progress.
+	 *
+	 * Attributes the block doesn't serialize fall back to the block type's default value,
+	 * since defaults are omitted from saved markup.
+	 *
+	 * @param array $parsed Parsed block.
+	 * @return bool
+	 */
+	private function instance_matches( $parsed ) {
+		if ( empty( $this->attribute_filter ) && '' === $this->style_filter ) {
+			return true;
+		}
+
+		$attrs = $parsed['attrs'] ?? array();
+		$type  = \WP_Block_Type_Registry::get_instance()->get_registered( $parsed['blockName'] );
+
+		foreach ( $this->attribute_filter as $path => $expected ) {
+			$actual = self::get_path( $attrs, $path );
+
+			if ( null === $actual && $type && false === strpos( $path, '.' ) ) {
+				$actual = $type->attributes[ $path ]['default'] ?? null;
+			}
+
+			if ( ! self::values_equal( $actual, $expected ) ) {
+				return false;
+			}
+		}
+
+		if ( '' !== $this->style_filter ) {
+			$classes = preg_split( '/\s+/', (string) ( $attrs['className'] ?? '' ), -1, PREG_SPLIT_NO_EMPTY );
+			$styles  = array();
+			foreach ( $classes as $class ) {
+				if ( str_starts_with( $class, 'is-style-' ) ) {
+					$styles[] = substr( $class, strlen( 'is-style-' ) );
+				}
+			}
+
+			if ( empty( $styles ) ) {
+				return $this->is_default_style( $parsed['blockName'], $this->style_filter );
+			}
+
+			return in_array( $this->style_filter, $styles, true );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether a style is the block's default style (blocks using it carry no `is-style-*` class).
+	 *
+	 * @param string $block Block name.
+	 * @param string $style Style name.
+	 * @return bool
+	 */
+	private function is_default_style( $block, $style ) {
+		foreach ( self::get_block_styles( $block ) as $candidate ) {
+			if ( $candidate['name'] === $style ) {
+				return ! empty( $candidate['isDefault'] );
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Styles for a block: those declared in block.json plus any registered with register_block_style().
+	 *
+	 * @param string $block Block name.
+	 * @return array<int, array{name: string, label: string, isDefault: bool}>
+	 */
+	public static function get_block_styles( $block ) {
+		$type   = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
+		$styles = array();
+
+		$declared   = $type ? (array) $type->styles : array();
+		$registered = array_values( \WP_Block_Styles_Registry::get_instance()->get_registered_styles_for_block( $block ) );
+
+		foreach ( array_merge( $declared, $registered ) as $style ) {
+			if ( empty( $style['name'] ) || isset( $styles[ $style['name'] ] ) ) {
+				continue;
+			}
+
+			$styles[ $style['name'] ] = array(
+				'name'      => $style['name'],
+				'label'     => (string) ( $style['label'] ?? $style['name'] ),
+				'isDefault' => ! empty( $style['isDefault'] ) || ! empty( $style['is_default'] ),
+			);
+		}
+
+		return array_values( $styles );
+	}
+
+	/**
+	 * Read a value by dot path from nested arrays.
+	 *
+	 * @param array  $data Data.
+	 * @param string $path Key or dot path.
+	 * @return mixed|null
+	 */
+	private static function get_path( $data, $path ) {
+		foreach ( explode( '.', $path ) as $segment ) {
+			if ( ! is_array( $data ) || ! array_key_exists( $segment, $data ) ) {
+				return null;
+			}
+			$data = $data[ $segment ];
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Compare an attribute value with an expected value. Values passed as strings
+	 * (from query strings or the CLI) match their scalar equivalents, so `"true"`
+	 * matches `true` and `"2"` matches `2`.
+	 *
+	 * @param mixed $actual   Value from the block.
+	 * @param mixed $expected Value to match.
+	 * @return bool
+	 */
+	private static function values_equal( $actual, $expected ) {
+		if ( is_array( $actual ) || is_array( $expected ) ) {
+			return wp_json_encode( $actual ) === wp_json_encode( $expected );
+		}
+		if ( null === $actual ) {
+			return null === $expected;
+		}
+		if ( is_bool( $actual ) ) {
+			return $actual === rest_sanitize_boolean( $expected );
+		}
+
+		return (string) $actual === (string) $expected;
+	}
+
+	/**
 	 * Whether a search target is a namespace wildcard such as `my-plugin/*`.
 	 *
 	 * @param string $target Block name or wildcard.
@@ -950,7 +1147,7 @@ class Search_Service {
 
 			$chain = array_merge( $parent_chain, array( $block['blockName'] ) );
 
-			if ( self::block_name_matches( $block['blockName'], $target ) ) {
+			if ( self::block_name_matches( $block['blockName'], $target ) && $this->instance_matches( $block ) ) {
 				$instances[] = array(
 					'name'         => $block['blockName'],
 					'is_root'      => empty( $parent_chain ),
@@ -1017,6 +1214,8 @@ class Search_Service {
 			implode( ',', $statuses ),
 			implode( ',', $sorted_sources ),
 			$this->follow_references ? 'refs' : 'norefs',
+			wp_json_encode( $this->attribute_filter ),
+			$this->style_filter,
 		);
 
 		return self::CACHE_PREFIX . md5( implode( '|', $parts ) );
