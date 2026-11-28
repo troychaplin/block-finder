@@ -2,7 +2,7 @@ const wpPlugin = require('@wordpress/eslint-plugin');
 
 module.exports = [
 	{
-		ignores: ['build/**', 'node_modules/**', 'vendor/**'],
+		ignores: ['build/**', 'node_modules/**', 'vendor/**', 'tests/vendor/**'],
 	},
 	...wpPlugin.configs.recommended,
 	{

@@ -27,3 +27,29 @@ jobs:
 
             - name: 🔧 Build
               run: npm run build
+
+    test:
+        name: PHP unit tests
+        timeout-minutes: 15
+        runs-on: 'ubuntu-latest'
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version-file: '.nvmrc'
+
+            - name: 📦 Install
+              run: npm install
+
+            - name: 🐳 Start wp-env
+              run: npx wp-env start
+
+            - name: 🧰 Install test tooling
+              run: npm run test:php:setup
+
+            - name: 🧪 Run PHPUnit
+              run: npm run test:php

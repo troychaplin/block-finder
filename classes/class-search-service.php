@@ -211,12 +211,7 @@ class Search_Service {
 		$pattern_needle = '%<!-- wp:pattern%';
 
 		if ( 'all' === $post_type ) {
-			$candidate_post_types = array_values(
-				array_filter(
-					get_post_types( array( 'public' => true ), 'names' ),
-					static fn( $type ) => post_type_supports( $type, 'editor' )
-				)
-			);
+			$candidate_post_types = Post_Types::get_editor_post_type_names();
 		} else {
 			$candidate_post_types = array( $post_type );
 		}

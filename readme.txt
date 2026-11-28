@@ -4,8 +4,8 @@ Contributors: areziaal
 Tags: blocks, gutenberg, search, site editor, patterns
 Requires at least: 6.4
 Requires PHP: 8.0
-Tested up to: 7.0
-Stable tag: 1.1.1
+Tested up to: 7.2
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -58,7 +58,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 * `block_finder_sources` — add or remove sources before the search runs
 * `block_finder_results` — modify the assembled result set before it is returned
 
-**REST API** — `GET /wp-json/block-finder/v1/search` is available for custom integrations. Requires `edit_posts` capability.
+**REST API** — `GET /wp-json/block-finder/v1/search` is available for custom integrations. Requires `edit_posts` capability; results only include content the current user can edit.
 
 == Installation ==
 

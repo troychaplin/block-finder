@@ -18,6 +18,7 @@
 	},
 	"scripts": {
 		"format": "phpcbf",
-		"lint": "phpcs"
+		"lint": "phpcs",
+		"test": "npm run test:php"
 	}
 }

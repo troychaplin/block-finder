@@ -25,3 +25,6 @@ wp-release/
 
 # Output of `wp-scripts plugin-zip`
 *.zip
+# PHP test tooling (installed inside wp-env)
+tests/vendor/
+.phpunit.result.cache

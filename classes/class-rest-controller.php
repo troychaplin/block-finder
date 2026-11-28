@@ -125,6 +125,9 @@ class REST_Controller extends WP_REST_Controller {
 				'description'       => __( 'Post type slug, or "all" for every editor-supporting public post type. Only used when the "posts" source is included.', 'block-finder' ),
 				'type'              => 'string',
 				'default'           => 'all',
+				'enum'              => array_merge( array( 'all' ), Post_Types::get_editor_post_type_names() ),
+				// A custom sanitize_callback skips core's default schema validation, so opt back in.
+				'validate_callback' => 'rest_validate_request_arg',
 				'sanitize_callback' => 'sanitize_text_field',
 			),
 			'page'        => array(
@@ -199,6 +202,9 @@ class REST_Controller extends WP_REST_Controller {
 
 		$results = $this->search_service->search( $block, $post_type, $post_status, $sources );
 
+		// The search cache is shared across users, so scope the rows to the current user here.
+		$results = array_values( array_filter( $results, array( $this, 'current_user_can_see_result' ) ) );
+
 		if ( empty( $results ) ) {
 			$html = $this->render_no_results( $block, $post_type );
 		} else {
@@ -211,6 +217,31 @@ class REST_Controller extends WP_REST_Controller {
 				'total' => count( $results ),
 			)
 		);
+	}
+
+	/**
+	 * Whether the current user may see a result row.
+	 *
+	 * Post-backed rows (posts and synced patterns) require `edit_post` on that post, which
+	 * covers other authors' drafts and private posts the same way wp-admin list tables do.
+	 * Template / part rows are already gated by `edit_theme_options` in get_items(), and
+	 * registered patterns come from theme or plugin code rather than user content.
+	 *
+	 * @param array $result Result row from Search_Service::search().
+	 * @return bool
+	 */
+	private function current_user_can_see_result( $result ) {
+		$source = $result['source'] ?? 'post';
+
+		if ( 'template' === $source || 'part' === $source ) {
+			return true;
+		}
+
+		if ( 'pattern' === $source && ! is_numeric( $result['id'] ) ) {
+			return true;
+		}
+
+		return current_user_can( 'edit_post', (int) $result['id'] );
 	}
 
 	/**

@@ -1,0 +1,12 @@
+{
+	"name": "troychaplin/block-finder-tests",
+	"description": "Test tooling for Block Finder. Kept separate so the shipped vendor/ stays free of PHPUnit.",
+	"license": "GPL-2.0-or-later",
+	"require-dev": {
+		"phpunit/phpunit": "^9.6",
+		"yoast/phpunit-polyfills": "^4.0"
+	},
+	"scripts": {
+		"test": "phpunit -c ../phpunit.xml.dist"
+	}
+}

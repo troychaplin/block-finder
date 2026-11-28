@@ -16,6 +16,22 @@ Prefix the change with one of these keywords:
 
 ## [Unreleased]
 
+## [1.2.0]
+
+### Security
+
+-   REST search results are now limited to content the current user can edit, matching how wp-admin list tables scope drafts and private posts
+-   The REST `post_type` parameter is now validated against public post types that support the block editor
+
+### Added
+
+-   PHPUnit test suite (`npm run test:php:setup`, then `npm run test:php`) running in wp-env, with test tooling isolated in `tests/` so the shipped `vendor/` stays unchanged
+-   CI job that runs the PHP tests
+
+### Changed
+
+-   Editor post type detection is shared by the dashboard, REST endpoint, and search service (`Post_Types` helper)
+
 ## [1.1.1]
 
 ### Fixed

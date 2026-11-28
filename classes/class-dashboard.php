@@ -42,7 +42,7 @@ class Dashboard {
 	 */
 	public function render_form() {
 		$inserter_blocks      = $this->get_inserter_blocks();
-		$gutenberg_post_types = $this->get_editor_post_types();
+		$gutenberg_post_types = Post_Types::get_editor_post_types();
 
 		if ( empty( $inserter_blocks ) || empty( $gutenberg_post_types ) ) {
 			echo '<div class="block-finder-empty-state">';
@@ -158,26 +158,5 @@ class Dashboard {
 		);
 
 		return $inserter_blocks;
-	}
-
-	/**
-	 * Public post types that support the block editor, sorted alphabetically by label.
-	 *
-	 * @return array<string, \WP_Post_Type>
-	 */
-	private function get_editor_post_types() {
-		$post_types = get_post_types( array( 'public' => true ), 'objects' );
-
-		$gutenberg_post_types = array_filter(
-			$post_types,
-			static fn( $post_type ) => post_type_supports( $post_type->name, 'editor' )
-		);
-
-		uasort(
-			$gutenberg_post_types,
-			static fn( $a, $b ) => strcmp( $a->label, $b->label )
-		);
-
-		return $gutenberg_post_types;
 	}
 }
