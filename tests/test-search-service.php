@@ -228,13 +228,7 @@ class Test_Search_Service extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Cached results are refreshed on the next request after a post changes.
-	 *
-	 * Known limitation (fixed in 2.0): invalidation deletes transient rows from
-	 * wp_options directly, bypassing the object cache. Without a persistent
-	 * object cache that only matters within the same request, which is why this
-	 * test flushes the in-memory cache to simulate the next request. With a
-	 * persistent object cache, results stay stale until the transient expires.
+	 * Cached results are refreshed as soon as a post changes.
 	 */
 	public function test_results_refresh_after_post_update() {
 		$post_id = self::factory()->post->create( array( 'post_content' => '<!-- wp:paragraph /-->' ) );
@@ -247,8 +241,86 @@ class Test_Search_Service extends WP_UnitTestCase {
 				'post_content' => $this->target_markup(),
 			)
 		);
-		wp_cache_flush();
 
 		$this->assertNotNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $post_id ) );
+	}
+
+	/**
+	 * With a persistent object cache, transients never touch wp_options, so
+	 * invalidation must not depend on deleting option rows.
+	 */
+	public function test_results_refresh_with_persistent_object_cache() {
+		$was_using = wp_using_ext_object_cache( true );
+
+		try {
+			$post_id = self::factory()->post->create( array( 'post_content' => '<!-- wp:paragraph /-->' ) );
+
+			$this->assertNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $post_id ) );
+
+			wp_update_post(
+				array(
+					'ID'           => $post_id,
+					'post_content' => $this->target_markup(),
+				)
+			);
+
+			$this->assertNotNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $post_id ) );
+		} finally {
+			wp_using_ext_object_cache( $was_using );
+		}
+	}
+
+	/**
+	 * Trashing a post removes it from cached results.
+	 */
+	public function test_results_refresh_after_trash() {
+		$post_id = self::factory()->post->create( array( 'post_content' => $this->target_markup() ) );
+
+		$this->assertNotNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $post_id ) );
+
+		wp_trash_post( $post_id );
+
+		$this->assertNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $post_id ) );
+	}
+
+	/**
+	 * Registering a pattern (e.g. after a code deploy) invalidates cached results
+	 * even though no hooked event fired.
+	 */
+	public function test_results_refresh_when_patterns_change() {
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:pattern {"slug":"' . self::PATTERN . '"} /-->' )
+		);
+
+		$this->assertNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $post_id ) );
+
+		register_block_pattern(
+			self::PATTERN,
+			array(
+				'title'   => 'Block Finder test pattern',
+				'content' => $this->target_markup(),
+			)
+		);
+
+		$this->assertNotNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $post_id ) );
+	}
+
+	/**
+	 * Plugin activation, updates and theme switches invalidate the cache.
+	 */
+	public function test_code_change_hooks_invalidate_cache() {
+		$this->service->init();
+
+		foreach ( array( 'activated_plugin', 'deactivated_plugin', 'switch_theme', 'upgrader_process_complete' ) as $hook ) {
+			$this->assertNotFalse( has_action( $hook, array( $this->service, 'invalidate_all_cache' ) ), $hook );
+			remove_action( $hook, array( $this->service, 'invalidate_all_cache' ) );
+		}
+		foreach ( array( 'save_post', 'deleted_post', 'trashed_post', 'untrashed_post' ) as $hook ) {
+			remove_action( $hook, array( $this->service, 'invalidate_cache_for_post' ) );
+		}
+
+		$before = (int) get_option( Search_Service::GENERATION_OPTION, 0 );
+		$this->service->invalidate_all_cache();
+		$this->assertSame( $before + 1, (int) get_option( Search_Service::GENERATION_OPTION, 0 ) );
 	}
 }

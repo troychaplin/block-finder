@@ -1,6 +1,6 @@
 <?php
 /**
- * Fired when the plugin is uninstalled. Cleans up the transient cache from wp_options.
+ * Fired when the plugin is uninstalled. Cleans up the transient cache and cache generation from wp_options.
  *
  * @package Block_Finder
  */
@@ -25,3 +25,5 @@ $wpdb->query(
 	)
 );
 // phpcs:enable
+
+delete_option( 'block_finder_cache_generation' );

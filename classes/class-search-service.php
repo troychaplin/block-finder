@@ -27,12 +27,23 @@ class Search_Service {
 	const CACHE_EXPIRATION = HOUR_IN_SECONDS;
 
 	/**
-	 * Transient key prefix. Structured as `{prefix}{post_type}_{hash}` so we
-	 * can invalidate by post type with a LIKE query on save_post / delete_post.
+	 * Transient key prefix.
 	 *
 	 * @var string
 	 */
 	const CACHE_PREFIX = 'block_finder_';
+
+	/**
+	 * Option holding the cache generation. Every cache key includes it, so bumping
+	 * it invalidates every cached search at once. Old entries are orphaned and
+	 * expire on their own TTL (core's daily cron purges expired transients).
+	 *
+	 * Unlike deleting transient rows from wp_options, this also works when a
+	 * persistent object cache stores the transients.
+	 *
+	 * @var string
+	 */
+	const GENERATION_OPTION = 'block_finder_cache_generation';
 
 	/**
 	 * Bump this when search semantics change. Old cached entries are then
@@ -40,19 +51,22 @@ class Search_Service {
 	 *
 	 * @var int
 	 */
-	const CACHE_VERSION = 1;
+	const CACHE_VERSION = 2;
 
 	/**
 	 * Register the cache-invalidation hooks. Call once at bootstrap.
 	 */
 	public function init() {
-		// Surgical cache invalidation: only flush caches whose post_type matches the saved/deleted post.
-		add_action( 'save_post', array( $this, 'invalidate_cache_for_post' ), 10, 2 );
-		add_action( 'delete_post', array( $this, 'invalidate_cache_for_post' ), 10, 2 );
-		add_action( 'wp_trash_post', array( $this, 'invalidate_cache_for_post' ) );
+		add_action( 'save_post', array( $this, 'invalidate_cache_for_post' ) );
+		add_action( 'deleted_post', array( $this, 'invalidate_cache_for_post' ) );
+		add_action( 'trashed_post', array( $this, 'invalidate_cache_for_post' ) );
 		add_action( 'untrashed_post', array( $this, 'invalidate_cache_for_post' ) );
-		// Theme switches can change file-based template content; nuke everything to be safe.
+
+		// Code changes can add, remove, or rewrite registered blocks, patterns and templates.
 		add_action( 'switch_theme', array( $this, 'invalidate_all_cache' ) );
+		add_action( 'activated_plugin', array( $this, 'invalidate_all_cache' ) );
+		add_action( 'deactivated_plugin', array( $this, 'invalidate_all_cache' ) );
+		add_action( 'upgrader_process_complete', array( $this, 'invalidate_all_cache' ) );
 	}
 
 	/**
@@ -120,75 +134,32 @@ class Search_Service {
 	}
 
 	/**
-	 * Clear cached results for the post's post type (and the "all" aggregate).
+	 * Invalidate cached searches when a post changes. Autosaves and revisions are ignored.
 	 *
-	 * @param int           $post_id Post ID.
-	 * @param \WP_Post|null $post   Post object when provided by the hook.
+	 * @param int $post_id Post ID.
 	 */
-	public function invalidate_cache_for_post( $post_id, $post = null ) {
+	public function invalidate_cache_for_post( $post_id ) {
 		if ( wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id ) ) {
 			return;
 		}
 
-		if ( ! $post instanceof \WP_Post ) {
-			$post = get_post( $post_id );
-		}
-
-		if ( ! $post ) {
-			return;
-		}
-
-		// Templates / template parts / reusable blocks can surface in any cross-source
-		// search regardless of the user's post_type selection, so a per-post-type flush
-		// would leave stale entries. Nuke everything in that case.
-		$special_types = array( 'wp_template', 'wp_template_part', 'wp_block' );
-
-		if ( in_array( $post->post_type, $special_types, true ) ) {
-			$this->invalidate_all_cache();
-			return;
-		}
-
-		global $wpdb;
-
-		$patterns = array(
-			'_transient_' . self::CACHE_PREFIX . $post->post_type . '_%',
-			'_transient_timeout_' . self::CACHE_PREFIX . $post->post_type . '_%',
-			'_transient_' . self::CACHE_PREFIX . 'all_%',
-			'_transient_timeout_' . self::CACHE_PREFIX . 'all_%',
-		);
-
-		foreach ( $patterns as $pattern ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query(
-				$wpdb->prepare(
-					"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
-					$pattern
-				)
-			);
-		}
+		$this->invalidate_all_cache();
 	}
 
 	/**
-	 * Flush every block-finder transient. Used on theme switch and when a special-type
-	 * post (template / part / reusable block) changes.
+	 * Invalidate every cached search by bumping the cache generation.
 	 */
 	public function invalidate_all_cache() {
-		global $wpdb;
+		update_option( self::GENERATION_OPTION, $this->get_generation() + 1, false );
+	}
 
-		$patterns = array(
-			'_transient_' . self::CACHE_PREFIX . '%',
-			'_transient_timeout_' . self::CACHE_PREFIX . '%',
-		);
-
-		foreach ( $patterns as $pattern ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query(
-				$wpdb->prepare(
-					"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
-					$pattern
-				)
-			);
-		}
+	/**
+	 * Current cache generation.
+	 *
+	 * @return int
+	 */
+	private function get_generation() {
+		return (int) get_option( self::GENERATION_OPTION, 0 );
 	}
 
 	/**
@@ -522,7 +493,12 @@ class Search_Service {
 	}
 
 	/**
-	 * Build the transient key. Post type prefix lets us invalidate per-post-type with LIKE.
+	 * Build the transient key.
+	 *
+	 * Besides the search arguments, the key covers the cache generation (bumped on
+	 * content and code changes), the active theme and its version, and a signature
+	 * of the registered block and pattern names, so registry changes made outside
+	 * the hooked events (e.g. a code deploy) still miss the cache.
 	 *
 	 * @param string   $block       Block name.
 	 * @param string   $post_type   Post type slug or "all".
@@ -535,8 +511,31 @@ class Search_Service {
 		$sorted_sources = $sources;
 		sort( $statuses );
 		sort( $sorted_sources );
-		return self::CACHE_PREFIX . $post_type . '_' . md5(
-			self::CACHE_VERSION . '|' . $block . '|' . implode( ',', $statuses ) . '|' . implode( ',', $sorted_sources )
+
+		$parts = array(
+			self::CACHE_VERSION,
+			$this->get_generation(),
+			get_stylesheet(),
+			wp_get_theme()->get( 'Version' ),
+			$this->get_registry_signature(),
+			$block,
+			$post_type,
+			implode( ',', $statuses ),
+			implode( ',', $sorted_sources ),
 		);
+
+		return self::CACHE_PREFIX . md5( implode( '|', $parts ) );
+	}
+
+	/**
+	 * Hash of the registered block type and pattern names.
+	 *
+	 * @return string
+	 */
+	private function get_registry_signature() {
+		$blocks   = array_keys( \WP_Block_Type_Registry::get_instance()->get_all_registered() );
+		$patterns = wp_list_pluck( WP_Block_Patterns_Registry::get_instance()->get_all_registered(), 'name' );
+
+		return md5( implode( ',', $blocks ) . '|' . implode( ',', $patterns ) );
 	}
 }

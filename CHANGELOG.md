@@ -16,6 +16,15 @@ Prefix the change with one of these keywords:
 
 ## [Unreleased]
 
+### Fixed
+
+-   Search results no longer go stale on sites with a persistent object cache (Redis, Memcached). Cached searches are now keyed on a cache generation that is bumped on content changes, instead of deleting transient rows from `wp_options`
+-   Activating, deactivating or updating plugins, and switching themes, now refreshes cached results right away (previously up to an hour stale)
+
+### Changed
+
+-   Cache invalidation no longer runs `DELETE … LIKE` queries against `wp_options` on every post save
+
 ## [1.2.0]
 
 ### Security
