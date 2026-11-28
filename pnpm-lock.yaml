@@ -15,12 +15,21 @@ importers:
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3
+      '@wordpress/a11y':
+        specifier: ^5.2.0
+        version: 5.2.0
       '@wordpress/api-fetch':
         specifier: ^8.2.0
         version: 8.2.0
       '@wordpress/components':
         specifier: ^45.0.0
         version: 45.0.0(@date-fns/tz@1.5.0)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wordpress/dataviews':
+        specifier: ^22.1.0
+        version: 22.1.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wordpress/dom-ready':
+        specifier: ^5.2.0
+        version: 5.2.0
       '@wordpress/element':
         specifier: ^10.2.0
         version: 10.2.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -30,6 +39,9 @@ importers:
       '@wordpress/eslint-plugin':
         specifier: ^28.2.0
         version: 28.2.0(@types/react@19.3.3)(@typescript-eslint/eslint-plugin@8.74.0(@typescript-eslint/parser@8.74.0(eslint@10.16.0)(typescript@6.0.3))(eslint@10.16.0)(typescript@6.0.3))(@typescript-eslint/parser@8.74.0(eslint@10.16.0)(typescript@6.0.3))(eslint@10.16.0)(prettier@3.10.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
+      '@wordpress/icons':
+        specifier: ^21.0.0
+        version: 21.0.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@wordpress/prettier-config':
         specifier: ^5.2.0
         version: 5.2.0(prettier@3.10.1)
@@ -2273,6 +2285,17 @@ packages:
       '@types/react-dom':
         optional: true
 
+  '@wordpress/dataviews@22.1.0':
+    resolution: {integrity: sha512-KHd1pHM2jMqAIbPiir4INlyn2phmf/es4NMZ8AwMlCjgUwVAmRajpch+RMkL2lvX7OTMeKuKPL9YNdkU3tkTQw==}
+    engines: {node: '>=22.13.0'}
+    peerDependencies:
+      '@types/react': ^18 || ^19
+      react: ^18 || ^19
+      react-dom: ^18 || ^19
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
   '@wordpress/date@6.2.0':
     resolution: {integrity: sha512-HpkDfeSk3GekaNgDchatLGwYwkHPiZSRI5OsaygcQu2lLfM97mA/KXHdmmAXYqdC1bFSaui6XcO0jTnlBXCRxw==}
     engines: {node: '>=22.13.0'}
@@ -2370,6 +2393,10 @@ packages:
 
   '@wordpress/is-shallow-equal@6.2.0':
     resolution: {integrity: sha512-/yvQqpesUjN4N/ER7AQqQ7L/ENNQ2gtqn+jVqP4rQ1zvfT5Qsj3s9E+lJnkWFU1lOWt0fw3tTnGlnQ6oR/zzbQ==}
+    engines: {node: '>=22.13.0'}
+
+  '@wordpress/kebab-case@2.2.0':
+    resolution: {integrity: sha512-lzH8AKBeFiibAvpdTIOoZLOHKybMbTePSnNyccRSW7AnwJYqBNDkPWl5PJzOAzfRXlTMcV0v3QuaF5WzawafNA==}
     engines: {node: '>=22.13.0'}
 
   '@wordpress/keycodes@5.2.0':
@@ -9380,6 +9407,52 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.3
 
+  '@wordpress/dataviews@22.1.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@ariakit/react': 0.4.44(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@base-ui/react': 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.3)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@date-fns/tz': 1.5.0
+      '@daypicker/react': 10.0.2(@types/react@19.3.3)(react@19.3.1)
+      '@floating-ui/react-dom': 2.1.9(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@use-gesture/react': 10.3.1(react@19.3.1)
+      '@wordpress/a11y': 5.2.0
+      '@wordpress/base-styles': 15.1.0
+      '@wordpress/components': 45.0.0(@date-fns/tz@1.5.0)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wordpress/compose': 9.2.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wordpress/data': 11.2.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wordpress/date': 6.2.0
+      '@wordpress/deprecated': 5.2.0
+      '@wordpress/element': 10.2.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wordpress/hooks': 5.2.0
+      '@wordpress/i18n': 7.2.0
+      '@wordpress/icons': 21.0.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wordpress/kebab-case': 2.2.0
+      '@wordpress/keycodes': 5.2.0(@types/react@19.3.3)
+      '@wordpress/react-inert-value': 2.2.0(@types/react@19.3.3)(react@19.3.1)
+      '@wordpress/ui': 0.27.0(@date-fns/tz@1.5.0)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wordpress/warning': 4.2.0
+      change-case: 4.1.2
+      clsx: 2.1.1
+      colord: 2.14.1
+      colorjs.io: 0.7.1
+      date-fns: 4.4.0
+      deepmerge: 4.3.1
+      fast-deep-equal: 3.1.3
+      framer-motion: 11.18.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      highlight-words-core: 1.2.3
+      is-plain-object: 5.1.0
+      memize: 2.1.1
+      react: 19.3.1
+      react-colorful: 5.8.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react-dom: 19.3.1(react@19.3.1)
+      remove-accents: 0.5.0
+      uuid: 14.0.3
+    optionalDependencies:
+      '@types/react': 19.3.3
+    transitivePeerDependencies:
+      - '@emotion/is-prop-valid'
+      - '@types/react-dom'
+
   '@wordpress/date@6.2.0':
     dependencies:
       '@wordpress/deprecated': 5.2.0
@@ -9554,6 +9627,10 @@ snapshots:
       '@types/react': 19.3.3
 
   '@wordpress/is-shallow-equal@6.2.0': {}
+
+  '@wordpress/kebab-case@2.2.0':
+    dependencies:
+      change-case: 4.1.2
 
   '@wordpress/keycodes@5.2.0(@types/react@19.3.3)':
     dependencies:

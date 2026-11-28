@@ -51,13 +51,12 @@ class Enqueues {
 			return;
 		}
 
-		// Note: `$asset_meta['dependencies']` is a list of *script* handles
-		// extracted by @wordpress/scripts. They aren't valid style handles, so
-		// the style enqueue takes an empty deps array.
+		// `$asset_meta['dependencies']` lists *script* handles, which aren't valid style
+		// handles. DataViews needs the wp-components stylesheet loaded before its own.
 		wp_enqueue_style(
 			'block-finder-css',
 			$this->build_dir->get_url( 'block-finder.css' ),
-			array(),
+			array( 'wp-components' ),
 			$asset_meta['version'],
 			false
 		);

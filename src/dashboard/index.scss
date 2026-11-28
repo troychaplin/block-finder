@@ -1,0 +1,38 @@
+@import '@wordpress/dataviews/build-style/style.css';
+
+.block-finder {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+
+	// DataViews pads itself for full-page screens; the widget already has padding.
+	.dataviews-wrapper {
+		margin-inline: -12px;
+	}
+}
+
+.block-finder-intro,
+.block-finder-empty {
+	color: #646970;
+	margin: 0;
+}
+
+.block-finder-title {
+	font-weight: 500;
+}
+
+.block-finder-locations {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 12px;
+	color: #50575e;
+
+	li {
+		margin: 0;
+	}
+}
+
+.block-finder-locations__more {
+	color: #757575;
+}

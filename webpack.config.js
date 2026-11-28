@@ -4,10 +4,14 @@ const path = require('path');
 module.exports = {
 	...defaultConfig,
 	entry: {
-		'block-finder': [path.resolve(__dirname, 'src/script.ts')],
+		'block-finder': [path.resolve(__dirname, 'src/dashboard/index.tsx')],
 	},
 	output: {
 		path: path.resolve(__dirname, 'build'),
 		filename: '[name].js',
+		// Lazy chunks (DataViews) aren't enqueued by WordPress, so they get content
+		// hashes for cache busting instead of a ?ver= query.
+		chunkFilename: '[name].[contenthash:8].js',
+		clean: true,
 	},
 };

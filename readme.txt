@@ -2,7 +2,7 @@
 
 Contributors: areziaal
 Tags: blocks, gutenberg, search, site editor, patterns
-Requires at least: 6.4
+Requires at least: 6.7
 Requires PHP: 8.0
 Tested up to: 7.2
 Stable tag: 1.2.0
@@ -13,7 +13,7 @@ Find any block, anywhere on your site — posts, patterns, templates, and templa
 
 == Description ==
 
-**Ever needed to track down where a specific block is being used?** Block Finder adds a dashboard widget that searches your entire site for any core or custom block. Pick a block, click Search, and instantly see every place it appears — along with a count of how many times it's used, whether it's nested inside another block, and a direct link to edit that content.
+**Ever needed to track down where a specific block is being used?** Block Finder adds a dashboard widget that searches your entire site for any core or custom block. Pick a block and instantly see every place it appears — along with a count of how many times it's used, whether it's nested inside another block, and a direct link to edit that content.
 
 No more manually opening posts one by one hoping to find the right block. Block Finder does the searching so you don't have to.
 
@@ -27,27 +27,27 @@ No more manually opening posts one by one hoping to find the right block. Block 
 
 **Search your way:**
 
-* Type-ahead block picker powered by WordPress's native Combobox — no hunting through a long list
-* Search Posts, Patterns, Templates, and Template parts all from one form
-* Filter by post type to narrow results, or search across everything at once
-* Filter by post status — include drafts, pending, scheduled, and private content alongside published
+* Type-ahead block picker, including blocks hidden from the inserter (synced patterns, footnotes, deprecated blocks)
+* Type any block name to find blocks from deactivated plugins, or use a wildcard such as `my-plugin/*` to find every block from one plugin
+* Search Posts, Patterns, Templates, and Template parts at once, or filter to just the sources you need
+* Filter by post type and post status — include drafts, pending, scheduled, and private content alongside published
 
 **Understand what you find:**
 
-* See the total number of times a block appears in each piece of content
-* InnerBlock detection shows how many of those instances are nested inside another block
-* Source badges make it clear at a glance whether a result came from a post, a pattern, a template, or a template part
-* Status badges surface non-published content so nothing gets missed
+* Results use the same list and table views as the Site Editor, with sorting, filtering, and paging
+* See how many times a block appears in each piece of content, and how many of those uses are nested inside another block
+* Each result shows where the block sits, such as "Group › Columns › Column"
+* Filter results by title, or show only content where the block is nested
 
 **Act on results quickly:**
 
-* Direct edit links open any result straight in the block editor or Site Editor
-* Paginated results keep large result sets easy to browse
-* Filter between all instances and nested-only with a single click
+* Edit and View actions open any result straight in the block editor or Site Editor
+* Export all results to CSV for audits and reports
+* Results only include content you are allowed to edit
 
 = For Developers and Theme Builders =
 
-**WP-CLI** — run `wp block-finder search <block>` from the command line. Supports `--post-type`, `--post-status`, `--sources`, and `--format=table|json|csv|count|ids`. Use `--format=count` in CI pipelines or `--format=csv` for export and audit reports.
+**WP-CLI** — run `wp block-finder search <block>` from the command line. Accepts a block name or a namespace wildcard (`my-plugin/*`), and supports `--post-type`, `--post-status`, `--sources`, and `--format=table|json|csv|count|ids`. Use `--format=count` in CI pipelines or `--format=csv` for export and audit reports.
 
 **Template and template part search** — find blocks inside Site Editor templates on any block theme. Both file-based and database-stored templates are included.
 
@@ -58,7 +58,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 * `block_finder_sources` — add or remove sources before the search runs
 * `block_finder_results` — modify the assembled result set before it is returned
 
-**REST API** — `GET /wp-json/block-finder/v1/search` is available for custom integrations. Requires `edit_posts` capability; results only include content the current user can edit.
+**REST API** — `GET /wp-json/block-finder/v2/usage?block=core/heading` returns JSON results with standard `X-WP-Total` / `X-WP-TotalPages` headers, and supports `sources`, `post_type`, `post_status`, `nested`, `search`, `orderby`, `order`, `page`, `per_page`, and `_fields`. Requires the `edit_posts` capability; results only include content the current user can edit.
 
 == Installation ==
 
@@ -70,19 +70,23 @@ No more manually opening posts one by one hoping to find the right block. Block 
 
 = How do I search for a block? =
 
-Open the WordPress dashboard and find the Block Finder widget. Type the name of any block into the search field, choose where to look ("Search in"), optionally narrow by post type and status, then click **Find Block**.
+Open the WordPress dashboard and find the Block Finder widget. Start typing the name of a block and pick it from the list; results appear straight away. Use the filter button to choose sources, post types, and statuses, and the search box to filter results by title.
 
-= What does "Search in" control? =
+= Can I find blocks from a plugin I've deactivated? =
 
-It lets you choose which content sources to include:
+Yes. Type the block's full name, such as `my-plugin/testimonial`, and choose "Search for". To find every block from one plugin, type `my-plugin/*`.
+
+= Which sources can I search? =
 
 * **Posts** — all public post types that support the block editor
 * **Patterns** — user-saved synced patterns plus any registered by your theme or plugins
-* **Templates** and **Template parts** — Site Editor content; only available on block themes
+* **Templates** and **Template parts** — Site Editor content; only available on block themes, to users who can edit the theme
 
-= What are InnerBlocks? =
+By default the widget searches published posts. Remove or change the Source and Status filters to search more.
 
-InnerBlocks are blocks nested inside other blocks — a Paragraph inside a Group, or a Button inside a Cover. Block Finder shows you the total usage count and how many are nested, so you know whether a block appears standalone or embedded inside another.
+= What does "nested" mean? =
+
+A nested block sits inside another block — a Paragraph inside a Group, or a Button inside a Cover. Block Finder shows you the total usage count and how many are nested, so you know whether a block appears standalone or embedded inside another.
 
 = Can I search from the command line? =
 
@@ -110,3 +114,8 @@ Deactivate and delete the plugin from the Plugins page. All cached search data i
 == Changelog ==
 
 View the full [changelog](https://github.com/troychaplin/block-finder/blob/main/CHANGELOG.md) on GitHub.
+
+== Upgrade Notice ==
+
+= 2.0.0 =
+Requires WordPress 6.7 or later. The v1 REST endpoint (`block-finder/v1/search`) has been removed; integrations should use `block-finder/v2/usage`.

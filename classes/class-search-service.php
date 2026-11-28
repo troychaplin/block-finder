@@ -482,7 +482,7 @@ class Search_Service {
 	private function search_registered_patterns( $block ) {
 		$registry     = WP_Block_Patterns_Registry::get_instance();
 		$entries      = $registry->get_all_registered();
-		$patterns_url = admin_url( 'site-editor.php?path=' . rawurlencode( '/patterns' ) );
+		$patterns_url = add_query_arg( 'p', '/pattern', admin_url( 'site-editor.php' ) );
 		$results      = array();
 
 		foreach ( $entries as $entry ) {
@@ -542,11 +542,11 @@ class Search_Service {
 				continue;
 			}
 
+			// Site Editor route format used since WordPress 6.7: ?p=/{post type}/{id}&canvas=edit.
 			$edit_link = add_query_arg(
 				array(
-					'postType' => $type,
-					'postId'   => $template->id,
-					'canvas'   => 'edit',
+					'p'      => '/' . $type . '/' . $template->id,
+					'canvas' => 'edit',
 				),
 				admin_url( 'site-editor.php' )
 			);

@@ -32,4 +32,42 @@ class Test_Dashboard extends WP_UnitTestCase {
 			'Visible blocks come before hidden ones.'
 		);
 	}
+
+	/**
+	 * Settings expose sources, post types and statuses; template sources only for theme editors on block themes.
+	 */
+	public function test_settings() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		if ( wp_get_theme( 'twentytwentyfour' )->exists() ) {
+			switch_theme( 'twentytwentyfour' );
+		}
+
+		$settings = ( new Dashboard() )->get_settings();
+
+		$this->assertSame( array( 'blocks', 'sources', 'postTypes', 'statuses' ), array_keys( $settings ) );
+		$this->assertContains( 'post', wp_list_pluck( $settings['postTypes'], 'value' ) );
+		$this->assertSame( array( 'publish', 'draft', 'pending', 'future', 'private' ), wp_list_pluck( $settings['statuses'], 'value' ) );
+
+		$sources = wp_list_pluck( $settings['sources'], 'value' );
+		$this->assertSame( array( 'post', 'pattern' ), array_slice( $sources, 0, 2 ) );
+		if ( wp_is_block_theme() ) {
+			$this->assertContains( 'template', $sources );
+		}
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'contributor' ) ) );
+		$contributor_sources = wp_list_pluck( ( new Dashboard() )->get_settings()['sources'], 'value' );
+		$this->assertSame( array( 'post', 'pattern' ), $contributor_sources );
+	}
+
+	/**
+	 * The widget prints a mount point carrying its settings.
+	 */
+	public function test_render_widget_outputs_mount_point() {
+		ob_start();
+		( new Dashboard() )->render_widget();
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( 'id="block-finder-root"', $html );
+		$this->assertStringContainsString( 'data-settings="', $html );
+	}
 }

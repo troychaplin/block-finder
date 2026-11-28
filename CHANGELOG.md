@@ -18,6 +18,9 @@ Prefix the change with one of these keywords:
 
 ### Added
 
+-   Rebuilt results view using DataViews, the list and table component used by the Site Editor: list and table layouts, filters for source, post type, status and nested uses, title search, sorting by title or number of uses, paging, and CSV export of all results
+-   Each result shows where the block sits (e.g. "Group › Columns › Column")
+-   Result counts are announced to screen readers
 -   REST API v2: `GET /wp-json/block-finder/v2/usage` returns JSON items (title, source, status, edit and view links, instance counts, and each instance's ancestor blocks with titles), with `X-WP-Total` / `X-WP-TotalPages` headers, prev/next `Link` headers, `_fields` support, server-side `search`, `nested`, `orderby` (`title` or `count`), `order`, `page` and `per_page`
 -   Search for any block name, including blocks that are no longer registered (e.g. from a deactivated plugin): type the name, such as `my-plugin/my-block`, into the block picker, or pass it to the CLI or REST API
 -   Namespace wildcards: search `my-plugin/*` to find every block from one plugin. Each match reports which block it is
@@ -33,8 +36,16 @@ Prefix the change with one of these keywords:
 
 ### Changed
 
+-   **Requires WordPress 6.7 or later**
+-   Template and template part edit links use the Site Editor's current URL format (`site-editor.php?p=/wp_template/{id}&canvas=edit`); registered pattern links open the Site Editor patterns screen
+-   Results appear as soon as a block is picked; there is no separate Find Block button
+-   The results view loads on demand, so the dashboard only loads a small script until a search runs
 -   Cache invalidation no longer runs `DELETE … LIKE` queries against `wp_options` on every post save
 -   Post searches only load posts that reference patterns containing the searched block, instead of every post that uses any pattern, and load post content in batches of 200 to keep memory bounded on large sites
+
+### Removed
+
+-   REST API v1 (`GET /wp-json/block-finder/v1/search`) and its server-rendered HTML. Use `GET /wp-json/block-finder/v2/usage`
 
 ## [1.2.0]
 

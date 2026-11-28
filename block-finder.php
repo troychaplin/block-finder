@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Block Finder
  * Description:       This plugin provides a dashboard to search for specific blocks
- * Requires at least: 6.4
+ * Requires at least: 6.7
  * Requires PHP:      8.0
  * Version:           1.2.0
  * Author:            Troy Chaplin
@@ -40,5 +40,4 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 
 ( new Block_Finder\Enqueues( __DIR__ . '/build' ) )->init();
 ( new Block_Finder\Dashboard() )->init();
-( new Block_Finder\REST_Controller( $block_finder_search_service ) )->init();
 ( new Block_Finder\REST_Usage_Controller( $block_finder_search_service ) )->init();

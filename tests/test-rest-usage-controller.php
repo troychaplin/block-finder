@@ -54,7 +54,7 @@ class Test_REST_Usage_Controller extends WP_UnitTestCase {
 	 * @param WP_UnitTest_Factory $factory Factory.
 	 */
 	public static function wpSetUpBeforeClass( $factory ) {
-		foreach ( array( 'administrator', 'contributor', 'subscriber' ) as $role ) {
+		foreach ( array( 'administrator', 'editor', 'contributor', 'subscriber' ) as $role ) {
 			self::$users[ $role ] = $factory->user->create( array( 'role' => $role ) );
 		}
 
@@ -281,5 +281,57 @@ class Test_REST_Usage_Controller extends WP_UnitTestCase {
 		foreach ( array( 'id', 'title', 'source', 'count', 'nested_count', 'instances', 'edit_link' ) as $field ) {
 			$this->assertArrayHasKey( $field, $schema['properties'] );
 		}
+	}
+
+	/**
+	 * Editors can edit others' posts, so they see every item.
+	 */
+	public function test_editor_sees_other_authors_items() {
+		$response = $this->get_as( 'editor' );
+
+		$this->assertSame( '4', $response->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * A namespace wildcard is accepted and matches the namespaced fixtures.
+	 */
+	public function test_accepts_namespace_wildcard() {
+		$response = $this->get_as( 'administrator', array( 'block' => 'block-finder-test/*' ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( '4', $response->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * Templates are searched for administrators, link to the Site Editor, and are
+	 * dropped for users without edit_theme_options.
+	 */
+	public function test_templates_source() {
+		if ( ! wp_get_theme( 'twentytwentyfour' )->exists() ) {
+			$this->markTestSkipped( 'Requires the Twenty Twenty-Four block theme.' );
+		}
+		switch_theme( 'twentytwentyfour' );
+
+		$template_id = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_template',
+				'post_name'    => 'bf-test-template',
+				'post_title'   => 'BF test template',
+				'post_content' => '<!-- wp:' . self::TARGET . ' /-->',
+			)
+		);
+		wp_set_post_terms( $template_id, get_stylesheet(), 'wp_theme' );
+
+		$admin = $this->get_as( 'administrator', array( 'sources' => array( 'templates' ) ) )->get_data();
+		$this->assertCount( 1, $admin );
+		$this->assertSame( 'template', $admin[0]['source'] );
+		$this->assertSame( 'twentytwentyfour//bf-test-template', $admin[0]['id'] );
+		$this->assertStringContainsString(
+			'site-editor.php?p=/wp_template/twentytwentyfour//bf-test-template&canvas=edit',
+			$admin[0]['edit_link']
+		);
+
+		$contributor = $this->get_as( 'contributor', array( 'sources' => array( 'templates' ) ) )->get_data();
+		$this->assertSame( array(), $contributor );
 	}
 }

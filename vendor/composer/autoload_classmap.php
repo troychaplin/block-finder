@@ -11,7 +11,6 @@ return array(
     'Block_Finder\\Enqueues' => $baseDir . '/classes/class-enqueues.php',
     'Block_Finder\\Plugin_Paths' => $baseDir . '/classes/class-plugin-paths.php',
     'Block_Finder\\Post_Types' => $baseDir . '/classes/class-post-types.php',
-    'Block_Finder\\REST_Controller' => $baseDir . '/classes/class-rest-controller.php',
     'Block_Finder\\REST_Usage_Controller' => $baseDir . '/classes/class-rest-usage-controller.php',
     'Block_Finder\\Result_Access' => $baseDir . '/classes/class-result-access.php',
     'Block_Finder\\Search_Service' => $baseDir . '/classes/class-search-service.php',

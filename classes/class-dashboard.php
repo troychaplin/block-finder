@@ -10,11 +10,17 @@ namespace Block_Finder;
 use WP_Block_Type_Registry;
 
 /**
- * Registers and renders the Block Finder dashboard widget (the search form).
- *
- * All search/query/render logic lives in REST_Controller.
+ * Registers the Block Finder dashboard widget and provides the settings the
+ * React app needs. Searching happens client-side against REST_Usage_Controller.
  */
 class Dashboard {
+
+	/**
+	 * Post statuses the search supports.
+	 *
+	 * @var string[]
+	 */
+	const STATUSES = array( 'publish', 'draft', 'pending', 'future', 'private' );
 
 	/**
 	 * Register hooks.
@@ -30,7 +36,7 @@ class Dashboard {
 		add_meta_box(
 			'block_finder',
 			esc_html__( 'Block Finder', 'block-finder' ),
-			array( $this, 'render_form' ),
+			array( $this, 'render_widget' ),
 			'dashboard',
 			'normal',
 			'default'
@@ -38,95 +44,67 @@ class Dashboard {
 	}
 
 	/**
-	 * Output the search form. Submission is handled client-side against the REST endpoint.
+	 * Output the mount point for the React app, with its settings as JSON.
 	 */
-	public function render_form() {
-		$blocks_data          = $this->get_block_options();
-		$gutenberg_post_types = Post_Types::get_editor_post_types();
+	public function render_widget() {
+		printf(
+			'<div id="block-finder-root" data-settings="%s"><p class="block-finder-loading">%s</p></div>',
+			esc_attr( wp_json_encode( $this->get_settings() ) ),
+			esc_html__( 'Loading…', 'block-finder' )
+		);
+	}
 
-		if ( empty( $blocks_data ) || empty( $gutenberg_post_types ) ) {
-			echo '<div class="block-finder-empty-state">';
-			if ( empty( $gutenberg_post_types ) ) {
-				echo '<p>' . esc_html__( 'No post types with editor support found.', 'block-finder' ) . '</p>';
-			}
-			if ( empty( $blocks_data ) ) {
-				echo '<p>' . esc_html__( 'No blocks are registered.', 'block-finder' ) . '</p>';
-			}
-			echo '</div>';
-			return;
-		}
-
-		$post_types_data = array(
+	/**
+	 * Settings for the React app.
+	 *
+	 * @return array{blocks: array, sources: array, postTypes: array, statuses: array}
+	 */
+	public function get_settings() {
+		$sources = array(
 			array(
-				'value' => 'all',
-				'label' => __( 'All Post Types', 'block-finder' ),
+				'value' => 'post',
+				'label' => __( 'Posts', 'block-finder' ),
+			),
+			array(
+				'value' => 'pattern',
+				'label' => __( 'Patterns', 'block-finder' ),
 			),
 		);
-		foreach ( $gutenberg_post_types as $post_type ) {
-			$post_types_data[] = array(
-				'value' => $post_type->name,
-				'label' => $post_type->label,
+
+		if ( wp_is_block_theme() && current_user_can( 'edit_theme_options' ) ) {
+			$sources[] = array(
+				'value' => 'template',
+				'label' => __( 'Templates', 'block-finder' ),
+			);
+			$sources[] = array(
+				'value' => 'part',
+				'label' => __( 'Template parts', 'block-finder' ),
 			);
 		}
-		?>
-		<form id="block-finder-form">
-			<div id="block-finder-selector-root" data-blocks="<?php echo esc_attr( wp_json_encode( $blocks_data ) ); ?>"></div>
-			<input type="hidden" id="block-finder-selector" name="block" value="">
 
-			<fieldset class="block-finder-sources">
-				<legend><?php esc_html_e( 'Search in', 'block-finder' ); ?></legend>
-				<?php
-				$source_options = array(
-					'posts'    => __( 'Posts', 'block-finder' ),
-					'patterns' => __( 'Patterns', 'block-finder' ),
-				);
-				if ( wp_is_block_theme() ) {
-					$source_options['templates'] = __( 'Templates', 'block-finder' );
-					$source_options['parts']     = __( 'Template parts', 'block-finder' );
-				}
-				foreach ( $source_options as $value => $label ) :
-					?>
-					<label class="block-finder-source-option">
-						<input
-							type="checkbox"
-							name="sources[]"
-							value="<?php echo esc_attr( $value ); ?>"
-							<?php checked( 'posts', $value ); ?>
-						/>
-						<?php echo esc_html( $label ); ?>
-					</label>
-				<?php endforeach; ?>
-			</fieldset>
+		$post_types = array();
+		foreach ( Post_Types::get_editor_post_types() as $post_type ) {
+			$post_types[] = array(
+				'value' => $post_type->name,
+				'label' => $post_type->labels->singular_name,
+			);
+		}
 
-			<div class="block-finder-post-type-section" data-conditional-source="posts">
-				<div id="block-finder-post-type-root" data-post-types="<?php echo esc_attr( wp_json_encode( $post_types_data ) ); ?>"></div>
-				<input type="hidden" id="post-type-selector" name="post_type" value="all">
-			</div>
+		$statuses = array();
+		foreach ( self::STATUSES as $status ) {
+			$object     = get_post_status_object( $status );
+			$statuses[] = array(
+				'value' => $status,
+				'label' => $object ? $object->label : $status,
+			);
+		}
 
-			<fieldset class="block-finder-statuses" data-conditional-source="posts,patterns">
-				<legend><?php esc_html_e( 'Post status', 'block-finder' ); ?></legend>
-				<?php
-				$statuses = array( 'publish', 'draft', 'pending', 'future', 'private' );
-				foreach ( $statuses as $status ) :
-					$obj   = get_post_status_object( $status );
-					$label = $obj ? $obj->label : ucfirst( $status );
-					?>
-					<label class="block-finder-status-option">
-						<input
-							type="checkbox"
-							name="post_status[]"
-							value="<?php echo esc_attr( $status ); ?>"
-							<?php checked( 'publish', $status ); ?>
-						/>
-						<?php echo esc_html( $label ); ?>
-					</label>
-				<?php endforeach; ?>
-			</fieldset>
-
-			<button type="submit" class="button button-primary"><?php esc_html_e( 'Find Block', 'block-finder' ); ?></button>
-		</form>
-		<div id="block-finder-results"></div>
-		<?php
+		return array(
+			'blocks'    => $this->get_block_options(),
+			'sources'   => $sources,
+			'postTypes' => $post_types,
+			'statuses'  => $statuses,
+		);
 	}
 
 	/**

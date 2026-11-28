@@ -1,0 +1,139 @@
+import { Suspense, lazy, useEffect, useMemo, useState } from '@wordpress/element';
+import { Notice, Spinner } from '@wordpress/components';
+import { speak } from '@wordpress/a11y';
+import type { View } from '@wordpress/dataviews/wp';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import type { Settings, UsageItem } from '../types';
+import { fetchUsage } from '../api';
+import BlockPicker from './block-picker';
+import { DEFAULT_VIEW, viewToQuery } from '../query';
+
+// DataViews is large; only download it once someone actually searches.
+const UsageView = lazy(() => import(/* webpackChunkName: "usage-view" */ './usage-view'));
+
+interface BlockFinderProps {
+	settings: Settings;
+	/**
+	 * Block to search for on mount, e.g. when opened from the editor.
+	 */
+	initialBlock?: string | null;
+}
+
+/**
+ * Block picker plus results. Self-contained so other hosts (an editor modal, a
+ * future Gutenberg dashboard widget) can render it with the same settings.
+ *
+ * @param props              Component props.
+ * @param props.settings     Widget settings from Dashboard::get_settings().
+ * @param props.initialBlock Block to search for on mount.
+ */
+export default function BlockFinder({ settings, initialBlock = null }: BlockFinderProps) {
+	const [block, setBlock] = useState<string | null>(initialBlock);
+	const [view, setView] = useState<View>(DEFAULT_VIEW);
+	const [items, setItems] = useState<UsageItem[]>([]);
+	const [total, setTotal] = useState(0);
+	const [totalPages, setTotalPages] = useState(0);
+	const [isLoading, setIsLoading] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+
+	const blockLabel = useMemo(() => {
+		const option = settings.blocks.find(b => b.value === block);
+		// Strip the "(not in inserter)" suffix the picker adds.
+		return option ? option.label.replace(/\s+\(.*\)$/, '') : (block ?? '');
+	}, [block, settings.blocks]);
+
+	const query = useMemo(
+		() => (block ? viewToQuery(block, view, settings) : null),
+		[block, view, settings]
+	);
+
+	useEffect(() => {
+		if (!query) {
+			return;
+		}
+
+		const controller = new AbortController();
+		setIsLoading(true);
+		setError(null);
+
+		fetchUsage(query, controller.signal)
+			.then(result => {
+				setItems(result.items);
+				setTotal(result.total);
+				setTotalPages(result.totalPages);
+				speak(
+					sprintf(
+						/* translators: 1: number of results, 2: block title */
+						_n(
+							'%1$d result for %2$s.',
+							'%1$d results for %2$s.',
+							result.total,
+							'block-finder'
+						),
+						result.total,
+						blockLabel
+					)
+				);
+			})
+			.catch((err: { name?: string; message?: string }) => {
+				if (err?.name === 'AbortError') {
+					return;
+				}
+				setItems([]);
+				setTotal(0);
+				setTotalPages(0);
+				setError(err?.message ?? __('The search failed.', 'block-finder'));
+			})
+			.finally(() => {
+				if (!controller.signal.aborted) {
+					setIsLoading(false);
+				}
+			});
+
+		return () => controller.abort();
+		// blockLabel only feeds the announcement; it changes together with `query`.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [query]);
+
+	return (
+		<div className="block-finder">
+			<BlockPicker
+				options={settings.blocks}
+				value={block}
+				onChange={next => {
+					setBlock(next);
+					setView(current => ({ ...current, page: 1 }));
+				}}
+			/>
+
+			{error && (
+				<Notice status="error" isDismissible={false}>
+					{error}
+				</Notice>
+			)}
+
+			{block ? (
+				<Suspense fallback={<Spinner />}>
+					<UsageView
+						block={block}
+						blockLabel={blockLabel}
+						settings={settings}
+						items={items}
+						total={total}
+						totalPages={totalPages}
+						isLoading={isLoading}
+						view={view}
+						onChangeView={setView}
+					/>
+				</Suspense>
+			) : (
+				<p className="block-finder-intro">
+					{__(
+						'Choose a block to see everywhere it is used. Filter by source, status and post type, or export the results as CSV.',
+						'block-finder'
+					)}
+				</p>
+			)}
+		</div>
+	);
+}

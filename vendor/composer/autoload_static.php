@@ -26,7 +26,6 @@ class ComposerStaticInitdbdfd2d040794260459cda55b39319e6
         'Block_Finder\\Enqueues' => __DIR__ . '/../..' . '/classes/class-enqueues.php',
         'Block_Finder\\Plugin_Paths' => __DIR__ . '/../..' . '/classes/class-plugin-paths.php',
         'Block_Finder\\Post_Types' => __DIR__ . '/../..' . '/classes/class-post-types.php',
-        'Block_Finder\\REST_Controller' => __DIR__ . '/../..' . '/classes/class-rest-controller.php',
         'Block_Finder\\REST_Usage_Controller' => __DIR__ . '/../..' . '/classes/class-rest-usage-controller.php',
         'Block_Finder\\Result_Access' => __DIR__ . '/../..' . '/classes/class-result-access.php',
         'Block_Finder\\Search_Service' => __DIR__ . '/../..' . '/classes/class-search-service.php',
