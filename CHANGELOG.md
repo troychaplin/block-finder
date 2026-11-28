@@ -18,6 +18,8 @@ Prefix the change with one of these keywords:
 
 ### Added
 
+-   Optional "Include synced patterns, template parts and menus" search: also finds the block where content shows it through a synced pattern (`core/block`), template part or navigation menu, following nested references. Available as a toggle in the widget, `follow_references` in REST v2, and `--follow-references` in the CLI. Off by default
+-   Each instance reports `via`: the closest pattern, synced pattern, template part or navigation menu it was found in, shown in the results as e.g. "Group (in synced pattern “Footer CTA”)"
 -   Rebuilt results view using DataViews, the list and table component used by the Site Editor: list and table layouts, filters for source, post type, status and nested uses, title search, sorting by title or number of uses, paging, and CSV export of all results
 -   Each result shows where the block sits (e.g. "Group › Columns › Column")
 -   Result counts are announced to screen readers
@@ -41,6 +43,7 @@ Prefix the change with one of these keywords:
 -   Results appear as soon as a block is picked; there is no separate Find Block button
 -   The results view loads on demand, so the dashboard only loads a small script until a search runs
 -   Cache invalidation no longer runs `DELETE … LIKE` queries against `wp_options` on every post save
+-   The `block_finder_results` filter receives a sixth argument, whether references were followed
 -   Post searches only load posts that reference patterns containing the searched block, instead of every post that uses any pattern, and load post content in batches of 200 to keep memory bounded on large sites
 
 ### Removed

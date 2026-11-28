@@ -334,4 +334,48 @@ class Test_REST_Usage_Controller extends WP_UnitTestCase {
 		$contributor = $this->get_as( 'contributor', array( 'sources' => array( 'templates' ) ) )->get_data();
 		$this->assertSame( array(), $contributor );
 	}
+
+	/**
+	 * The follow_references param finds blocks inside referenced synced patterns and exposes `via`.
+	 */
+	public function test_follow_references() {
+		$synced = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_title'   => 'Footer CTA',
+				'post_content' => '<!-- wp:' . self::TARGET . ' /-->',
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_title'   => 'Uses synced',
+				'post_content' => '<!-- wp:block {"ref":' . $synced . '} /-->',
+			)
+		);
+
+		$without = $this->get_as( 'administrator', array( 'search' => 'Uses synced' ) )->get_data();
+		$this->assertSame( array(), $without );
+
+		$with = $this->get_as(
+			'administrator',
+			array(
+				'search'            => 'Uses synced',
+				'follow_references' => true,
+			)
+		)->get_data();
+
+		$this->assertCount( 1, $with );
+		$this->assertSame(
+			array(
+				'type'  => 'wp_block',
+				'id'    => $synced,
+				'title' => 'Footer CTA',
+			),
+			$with[0]['instances'][0]['via']
+		);
+		$this->assertSame(
+			WP_Block_Type_Registry::get_instance()->get_registered( 'core/block' )->title,
+			$with[0]['instances'][0]['parent_chain'][0]['title']
+		);
+	}
 }

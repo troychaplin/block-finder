@@ -86,8 +86,8 @@ class REST_Usage_Controller extends WP_REST_Controller {
 	 */
 	public function get_collection_params() {
 		return array(
-			'context'     => $this->get_context_param( array( 'default' => 'view' ) ),
-			'block'       => array(
+			'context'           => $this->get_context_param( array( 'default' => 'view' ) ),
+			'block'             => array(
 				'description'       => __( 'Block name to search for (e.g. core/paragraph), or a namespace wildcard (e.g. my-plugin/*). The block does not need to be registered.', 'block-finder' ),
 				'type'              => 'string',
 				'required'          => true,
@@ -95,7 +95,7 @@ class REST_Usage_Controller extends WP_REST_Controller {
 				'validate_callback' => 'rest_validate_request_arg',
 				'sanitize_callback' => 'sanitize_text_field',
 			),
-			'sources'     => array(
+			'sources'           => array(
 				'description' => __( 'Where to search. Templates and template parts require a block theme and the edit_theme_options capability.', 'block-finder' ),
 				'type'        => 'array',
 				'items'       => array(
@@ -104,7 +104,7 @@ class REST_Usage_Controller extends WP_REST_Controller {
 				),
 				'default'     => array( 'posts' ),
 			),
-			'post_type'   => array(
+			'post_type'         => array(
 				'description'       => __( 'Post type slug, or "all" for every public post type that supports the editor. Only applies to the "posts" source.', 'block-finder' ),
 				'type'              => 'string',
 				'default'           => 'all',
@@ -112,7 +112,7 @@ class REST_Usage_Controller extends WP_REST_Controller {
 				'validate_callback' => 'rest_validate_request_arg',
 				'sanitize_callback' => 'sanitize_key',
 			),
-			'post_status' => array(
+			'post_status'       => array(
 				'description' => __( 'Post statuses to include for the "posts" and "patterns" sources.', 'block-finder' ),
 				'type'        => 'array',
 				'items'       => array(
@@ -121,35 +121,40 @@ class REST_Usage_Controller extends WP_REST_Controller {
 				),
 				'default'     => array( 'publish' ),
 			),
-			'nested'      => array(
+			'follow_references' => array(
+				'description' => __( 'Also find the block inside synced patterns, template parts and navigation menus that the content references. Blocks inside registered patterns are always found.', 'block-finder' ),
+				'type'        => 'boolean',
+				'default'     => false,
+			),
+			'nested'            => array(
 				'description' => __( 'Only return items where the block appears nested inside another block at least once.', 'block-finder' ),
 				'type'        => 'boolean',
 				'default'     => false,
 			),
-			'search'      => array(
+			'search'            => array(
 				'description'       => __( 'Limit results to items whose title contains this text.', 'block-finder' ),
 				'type'              => 'string',
 				'sanitize_callback' => 'sanitize_text_field',
 			),
-			'orderby'     => array(
+			'orderby'           => array(
 				'description' => __( 'Sort by title or by the number of block instances.', 'block-finder' ),
 				'type'        => 'string',
 				'default'     => 'title',
 				'enum'        => array( 'title', 'count' ),
 			),
-			'order'       => array(
+			'order'             => array(
 				'description' => __( 'Sort direction.', 'block-finder' ),
 				'type'        => 'string',
 				'default'     => 'asc',
 				'enum'        => array( 'asc', 'desc' ),
 			),
-			'page'        => array(
+			'page'              => array(
 				'description' => __( 'Current page of the collection.', 'block-finder' ),
 				'type'        => 'integer',
 				'default'     => 1,
 				'minimum'     => 1,
 			),
-			'per_page'    => array(
+			'per_page'          => array(
 				'description' => __( 'Maximum number of items to be returned in result set.', 'block-finder' ),
 				'type'        => 'integer',
 				'default'     => self::DEFAULT_PER_PAGE,
@@ -190,7 +195,8 @@ class REST_Usage_Controller extends WP_REST_Controller {
 				$request['block'],
 				$request['post_type'],
 				(array) $request['post_status'],
-				$sources
+				$sources,
+				(bool) $request['follow_references']
 			)
 		);
 
@@ -351,6 +357,22 @@ class REST_Usage_Controller extends WP_REST_Controller {
 								'type'        => 'array',
 								'items'       => $block_ref,
 							),
+							'via'          => array(
+								'description' => __( 'The closest pattern, synced pattern, template part or navigation menu the block was found in, or null when it is directly in the content.', 'block-finder' ),
+								'type'        => array( 'object', 'null' ),
+								'properties'  => array(
+									'type'  => array(
+										'type' => 'string',
+										'enum' => array( 'pattern', 'wp_block', 'wp_template_part', 'wp_navigation' ),
+									),
+									'id'    => array(
+										'type' => array( 'integer', 'string' ),
+									),
+									'title' => array(
+										'type' => 'string',
+									),
+								),
+							),
 						),
 					),
 				),
@@ -375,10 +397,17 @@ class REST_Usage_Controller extends WP_REST_Controller {
 				++$nested;
 			}
 
+			$via = $instance['via'] ?? null;
+
 			$instances[] = array(
 				'block'        => $this->block_ref( $instance['name'] ),
 				'depth'        => (int) $instance['depth'],
 				'parent_chain' => array_map( array( $this, 'block_ref' ), $instance['parent_chain'] ),
+				'via'          => $via ? array(
+					'type'  => $via['type'],
+					'id'    => is_numeric( $via['id'] ) ? (int) $via['id'] : (string) $via['id'],
+					'title' => html_entity_decode( (string) $via['title'], ENT_QUOTES, get_bloginfo( 'charset' ) ),
+				) : null,
 			);
 		}
 

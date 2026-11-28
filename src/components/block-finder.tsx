@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from '@wordpress/element';
-import { Notice, Spinner } from '@wordpress/components';
+import { Notice, Spinner, ToggleControl } from '@wordpress/components';
 import { speak } from '@wordpress/a11y';
 import type { View } from '@wordpress/dataviews/wp';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -30,6 +30,7 @@ interface BlockFinderProps {
 export default function BlockFinder({ settings, initialBlock = null }: BlockFinderProps) {
 	const [block, setBlock] = useState<string | null>(initialBlock);
 	const [view, setView] = useState<View>(DEFAULT_VIEW);
+	const [followReferences, setFollowReferences] = useState(false);
 	const [items, setItems] = useState<UsageItem[]>([]);
 	const [total, setTotal] = useState(0);
 	const [totalPages, setTotalPages] = useState(0);
@@ -43,8 +44,8 @@ export default function BlockFinder({ settings, initialBlock = null }: BlockFind
 	}, [block, settings.blocks]);
 
 	const query = useMemo(
-		() => (block ? viewToQuery(block, view, settings) : null),
-		[block, view, settings]
+		() => (block ? viewToQuery(block, view, settings, followReferences) : null),
+		[block, view, settings, followReferences]
 	);
 
 	useEffect(() => {
@@ -106,6 +107,20 @@ export default function BlockFinder({ settings, initialBlock = null }: BlockFind
 				}}
 			/>
 
+			<ToggleControl
+				__nextHasNoMarginBottom
+				label={__('Include synced patterns, template parts and menus', 'block-finder')}
+				help={__(
+					'Also find the block where content shows it through a synced pattern, template part or navigation menu.',
+					'block-finder'
+				)}
+				checked={followReferences}
+				onChange={checked => {
+					setFollowReferences(checked);
+					setView(current => ({ ...current, page: 1 }));
+				}}
+			/>
+
 			{error && (
 				<Notice status="error" isDismissible={false}>
 					{error}
@@ -116,6 +131,7 @@ export default function BlockFinder({ settings, initialBlock = null }: BlockFind
 				<Suspense fallback={<Spinner />}>
 					<UsageView
 						block={block}
+						followReferences={followReferences}
 						blockLabel={blockLabel}
 						settings={settings}
 						items={items}

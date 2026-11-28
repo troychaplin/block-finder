@@ -18,10 +18,19 @@ export interface BlockRef {
 	title: string;
 }
 
+export type ReferenceType = 'pattern' | 'wp_block' | 'wp_template_part' | 'wp_navigation';
+
+export interface Via {
+	type: ReferenceType;
+	id: number | string;
+	title: string;
+}
+
 export interface Instance {
 	block: BlockRef;
 	depth: number;
 	parent_chain: BlockRef[];
+	via: Via | null;
 }
 
 export type Source = 'post' | 'pattern' | 'template' | 'part';
@@ -48,6 +57,7 @@ export interface UsageQuery {
 	post_type: string;
 	post_status: string[];
 	nested: boolean;
+	follow_references: boolean;
 	search: string;
 	orderby: 'title' | 'count';
 	order: 'asc' | 'desc';

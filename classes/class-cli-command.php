@@ -80,6 +80,9 @@ class CLI_Command {
 	 * default: posts
 	 * ---
 	 *
+	 * [--follow-references]
+	 * : Also find the block inside synced patterns, template parts and navigation menus that the content references.
+	 *
 	 * [--filter=<filter>]
 	 * : Only return posts with at least one nested (InnerBlock) instance when set to "nested".
 	 * ---
@@ -124,6 +127,9 @@ class CLI_Command {
 	 *     # Every block from one plugin, even if the plugin is deactivated
 	 *     $ wp block-finder search 'my-plugin/*' --format=count
 	 *
+	 *     # Count posts that show a block through a synced pattern or template part too
+	 *     $ wp block-finder search core/button --follow-references --format=count
+	 *
 	 *     # Include block-theme templates and patterns in the search
 	 *     $ wp block-finder search core/heading --sources=posts,templates,parts,patterns
 	 *
@@ -145,7 +151,8 @@ class CLI_Command {
 		$statuses   = $this->parse_status_list( (string) ( $assoc_args['post-status'] ?? 'publish' ) );
 		$sources    = $this->parse_sources_list( (string) ( $assoc_args['sources'] ?? 'posts' ) );
 
-		$results = $this->search_service->search( $block, $post_type, $statuses, $sources );
+		$follow  = (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'follow-references', false );
+		$results = $this->search_service->search( $block, $post_type, $statuses, $sources, $follow );
 
 		if ( 'nested' === $filter ) {
 			$results = array_values(

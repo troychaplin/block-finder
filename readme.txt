@@ -31,6 +31,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 * Type any block name to find blocks from deactivated plugins, or use a wildcard such as `my-plugin/*` to find every block from one plugin
 * Search Posts, Patterns, Templates, and Template parts at once, or filter to just the sources you need
 * Filter by post type and post status — include drafts, pending, scheduled, and private content alongside published
+* Optionally include blocks shown through synced patterns, template parts, and navigation menus
 
 **Understand what you find:**
 
@@ -47,7 +48,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 
 = For Developers and Theme Builders =
 
-**WP-CLI** — run `wp block-finder search <block>` from the command line. Accepts a block name or a namespace wildcard (`my-plugin/*`), and supports `--post-type`, `--post-status`, `--sources`, and `--format=table|json|csv|count|ids`. Use `--format=count` in CI pipelines or `--format=csv` for export and audit reports.
+**WP-CLI** — run `wp block-finder search <block>` from the command line. Accepts a block name or a namespace wildcard (`my-plugin/*`), and supports `--post-type`, `--post-status`, `--sources`, `--follow-references`, and `--format=table|json|csv|count|ids`. Use `--format=count` in CI pipelines or `--format=csv` for export and audit reports.
 
 **Template and template part search** — find blocks inside Site Editor templates on any block theme. Both file-based and database-stored templates are included.
 
@@ -58,7 +59,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 * `block_finder_sources` — add or remove sources before the search runs
 * `block_finder_results` — modify the assembled result set before it is returned
 
-**REST API** — `GET /wp-json/block-finder/v2/usage?block=core/heading` returns JSON results with standard `X-WP-Total` / `X-WP-TotalPages` headers, and supports `sources`, `post_type`, `post_status`, `nested`, `search`, `orderby`, `order`, `page`, `per_page`, and `_fields`. Requires the `edit_posts` capability; results only include content the current user can edit.
+**REST API** — `GET /wp-json/block-finder/v2/usage?block=core/heading` returns JSON results with standard `X-WP-Total` / `X-WP-TotalPages` headers, and supports `sources`, `post_type`, `post_status`, `follow_references`, `nested`, `search`, `orderby`, `order`, `page`, `per_page`, and `_fields`. Requires the `edit_posts` capability; results only include content the current user can edit.
 
 == Installation ==
 
@@ -75,6 +76,10 @@ Open the WordPress dashboard and find the Block Finder widget. Start typing the 
 = Can I find blocks from a plugin I've deactivated? =
 
 Yes. Type the block's full name, such as `my-plugin/testimonial`, and choose "Search for". To find every block from one plugin, type `my-plugin/*`.
+
+= Does it find blocks inside synced patterns? =
+
+Turn on "Include synced patterns, template parts and menus" to also find posts and templates that show the block through a synced pattern, template part, or navigation menu. Results say where the block came from, such as "in synced pattern “Footer CTA”". Blocks inside theme or plugin patterns are always found. Synced patterns themselves can also be searched directly with the Patterns source.
 
 = Which sources can I search? =
 

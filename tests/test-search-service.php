@@ -561,4 +561,234 @@ class Test_Search_Service extends WP_UnitTestCase {
 			$this->assertSame( 0, preg_match( $pattern, $invalid ), $invalid );
 		}
 	}
+
+	/**
+	 * Create a published synced pattern.
+	 *
+	 * @param string $content Content.
+	 * @param string $title   Title.
+	 * @param string $status  Post status.
+	 * @return int
+	 */
+	private function synced_pattern( $content, $title = 'Synced test pattern', $status = 'publish' ) {
+		return self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_title'   => $title,
+				'post_status'  => $status,
+				'post_content' => $content,
+			)
+		);
+	}
+
+	/**
+	 * Synced pattern references are only followed when asked, and record where the block came from.
+	 */
+	public function test_follows_synced_pattern_references_when_asked() {
+		$synced  = $this->synced_pattern( $this->target_markup(), 'Footer CTA' );
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:block {"ref":' . $synced . '} /-->' )
+		);
+
+		$this->assertNull(
+			$this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $post_id ),
+			'References are not followed by default.'
+		);
+
+		$row = $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'posts' ), true ), $post_id );
+
+		$this->assertNotNull( $row );
+		$this->assertSame( array( 'core/block' ), $row['block_instances'][0]['parent_chain'] );
+		$this->assertSame(
+			array(
+				'type'  => 'wp_block',
+				'id'    => (string) $synced,
+				'title' => 'Footer CTA',
+			),
+			$row['block_instances'][0]['via']
+		);
+	}
+
+	/**
+	 * Unpublished synced patterns aren't rendered by core, so they aren't followed.
+	 */
+	public function test_ignores_unpublished_synced_patterns() {
+		$synced  = $this->synced_pattern( $this->target_markup(), 'Draft synced', 'draft' );
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:block {"ref":' . $synced . '} /-->' )
+		);
+
+		$this->assertNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'posts' ), true ), $post_id ) );
+	}
+
+	/**
+	 * Synced patterns inside synced patterns are followed, and the closest one is reported.
+	 */
+	public function test_follows_nested_synced_patterns() {
+		$inner   = $this->synced_pattern( $this->target_markup(), 'Inner' );
+		$outer   = $this->synced_pattern( $this->group( '<!-- wp:block {"ref":' . $inner . '} /-->' ), 'Outer' );
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:block {"ref":' . $outer . '} /-->' )
+		);
+
+		$row = $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'posts' ), true ), $post_id );
+
+		$this->assertNotNull( $row );
+		$this->assertSame( array( 'core/block', 'core/group', 'core/block' ), $row['block_instances'][0]['parent_chain'] );
+		$this->assertSame( 'Inner', $row['block_instances'][0]['via']['title'] );
+	}
+
+	/**
+	 * Self-referencing synced patterns don't hang the search.
+	 */
+	public function test_synced_pattern_cycles_terminate() {
+		$synced = $this->synced_pattern( '' );
+		wp_update_post(
+			array(
+				'ID'           => $synced,
+				'post_content' => '<!-- wp:block {"ref":' . $synced . '} /-->',
+			)
+		);
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:block {"ref":' . $synced . '} /-->' )
+		);
+
+		$this->assertNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'posts' ), true ), $post_id ) );
+	}
+
+	/**
+	 * Navigation menu references are followed.
+	 */
+	public function test_follows_navigation_references() {
+		$menu    = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_navigation',
+				'post_title'   => 'Main menu',
+				'post_content' => $this->target_markup(),
+			)
+		);
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:navigation {"ref":' . $menu . '} /-->' )
+		);
+
+		$row = $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'posts' ), true ), $post_id );
+
+		$this->assertNotNull( $row );
+		$this->assertSame( 'wp_navigation', $row['block_instances'][0]['via']['type'] );
+		$this->assertSame( 'Main menu', $row['block_instances'][0]['via']['title'] );
+	}
+
+	/**
+	 * Template part references are followed, including from templates.
+	 */
+	public function test_follows_template_part_references() {
+		if ( ! wp_get_theme( 'twentytwentyfour' )->exists() ) {
+			$this->markTestSkipped( 'Requires the Twenty Twenty-Four block theme.' );
+		}
+		switch_theme( 'twentytwentyfour' );
+
+		$part = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_template_part',
+				'post_name'    => 'bf-part',
+				'post_title'   => 'BF part',
+				'post_content' => $this->target_markup(),
+			)
+		);
+		wp_set_post_terms( $part, get_stylesheet(), 'wp_theme' );
+
+		$template = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_template',
+				'post_name'    => 'bf-template',
+				'post_title'   => 'BF template',
+				'post_content' => '<!-- wp:template-part {"slug":"bf-part"} /-->',
+			)
+		);
+		wp_set_post_terms( $template, get_stylesheet(), 'wp_theme' );
+
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:template-part {"slug":"bf-part","theme":"twentytwentyfour"} /-->' )
+		);
+
+		$results = $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'posts', 'templates' ), true );
+
+		$post_row = $this->find_row( $results, $post_id );
+		$this->assertNotNull( $post_row );
+		$this->assertSame( 'wp_template_part', $post_row['block_instances'][0]['via']['type'] );
+		$this->assertSame( 'twentytwentyfour//bf-part', $post_row['block_instances'][0]['via']['id'] );
+
+		$this->assertNotNull( $this->find_row( $results, 'twentytwentyfour//bf-template' ) );
+	}
+
+	/**
+	 * Registered pattern matches record the pattern as `via`.
+	 */
+	public function test_pattern_matches_record_via() {
+		register_block_pattern(
+			self::PATTERN,
+			array(
+				'title'   => 'Hero',
+				'content' => $this->target_markup(),
+			)
+		);
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => $this->target_markup() . '<!-- wp:pattern {"slug":"' . self::PATTERN . '"} /-->' )
+		);
+
+		$row = $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $post_id );
+
+		$this->assertNull( $row['block_instances'][0]['via'] );
+		$this->assertSame(
+			array(
+				'type'  => 'pattern',
+				'id'    => self::PATTERN,
+				'title' => 'Hero',
+			),
+			$row['block_instances'][1]['via']
+		);
+	}
+
+	/**
+	 * With references followed, the prefilter matches posts referencing the right synced patterns only.
+	 */
+	public function test_prefilter_matches_referencing_posts() {
+		$synced = $this->synced_pattern( $this->target_markup() );
+		$other  = $this->synced_pattern( '<!-- wp:paragraph /-->', 'Unrelated' );
+
+		$sql = $this->capture_candidate_query(
+			fn() => $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'posts' ), true )
+		);
+
+		// Quotes are backslash-escaped in the prepared SQL, so match from the colon.
+		$this->assertStringContainsString( 'wp:block %', $sql );
+		$this->assertStringContainsString( '":' . $synced . '%', $sql );
+		$this->assertStringNotContainsString( '":' . $other . '%', $sql );
+
+		$sql = $this->capture_candidate_query(
+			fn() => $this->service->search( self::TARGET, 'all', array( 'publish' ) )
+		);
+		$this->assertStringNotContainsString( 'wp:block %', $sql, 'No reference needles when references are not followed.' );
+	}
+
+	/**
+	 * Editing a referenced synced pattern refreshes results.
+	 */
+	public function test_results_refresh_when_referenced_pattern_changes() {
+		$synced  = $this->synced_pattern( '<!-- wp:paragraph /-->' );
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:block {"ref":' . $synced . '} /-->' )
+		);
+
+		$this->assertNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'posts' ), true ), $post_id ) );
+
+		wp_update_post(
+			array(
+				'ID'           => $synced,
+				'post_content' => $this->target_markup(),
+			)
+		);
+
+		$this->assertNotNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'posts' ), true ), $post_id ) );
+	}
 }

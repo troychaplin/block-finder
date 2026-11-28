@@ -4,10 +4,17 @@ import { DataViews } from '@wordpress/dataviews/wp';
 import type { Action, Field, View } from '@wordpress/dataviews/wp';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { download, external, pencil } from '@wordpress/icons';
-import type { Instance, Option, Settings, UsageItem } from '../types';
+import type { Instance, Option, ReferenceType, Settings, UsageItem } from '../types';
 import { viewToQuery } from '../query';
 
 const DEFAULT_LAYOUTS = { table: {}, list: {} };
+
+const REFERENCE_LABELS: Record<ReferenceType, string> = {
+	pattern: __('pattern', 'block-finder'),
+	wp_block: __('synced pattern', 'block-finder'),
+	wp_template_part: __('template part', 'block-finder'),
+	wp_navigation: __('navigation menu', 'block-finder'),
+};
 import { fetchAllUsage } from '../api';
 import { downloadCsv, toCsv } from '../csv';
 
@@ -18,11 +25,23 @@ import { downloadCsv, toCsv } from '../csv';
  * @return Paths, with "Top level" for instances that have no ancestors.
  */
 export function getLocations(instances: Instance[]): string[] {
-	const paths = instances.map(instance =>
-		instance.parent_chain.length
+	const paths = instances.map(instance => {
+		const path = instance.parent_chain.length
 			? instance.parent_chain.map(block => block.title).join(' › ')
-			: __('Top level', 'block-finder')
-	);
+			: __('Top level', 'block-finder');
+
+		if (!instance.via) {
+			return path;
+		}
+
+		return sprintf(
+			/* translators: 1: ancestor path, e.g. "Group › Columns", 2: reference kind, e.g. "Synced pattern", 3: its title */
+			__('%1$s (in %2$s “%3$s”)', 'block-finder'),
+			path,
+			REFERENCE_LABELS[instance.via.type],
+			instance.via.title || __('(no title)', 'block-finder')
+		);
+	});
 	return Array.from(new Set(paths));
 }
 
@@ -55,6 +74,7 @@ function Locations({ item }: { item: UsageItem }) {
 
 interface UsageViewProps {
 	block: string;
+	followReferences: boolean;
 	blockLabel: string;
 	settings: Settings;
 	items: UsageItem[];
@@ -67,6 +87,7 @@ interface UsageViewProps {
 
 export default function UsageView({
 	block,
+	followReferences,
 	blockLabel,
 	settings,
 	items,
@@ -197,7 +218,7 @@ export default function UsageView({
 	async function exportCsv() {
 		setIsExporting(true);
 		try {
-			const all = await fetchAllUsage(viewToQuery(block, view, settings));
+			const all = await fetchAllUsage(viewToQuery(block, view, settings, followReferences));
 			const rows: Array<Array<string | number>> = [
 				[
 					__('Title', 'block-finder'),

@@ -78,11 +78,57 @@ class Search_Service {
 	const MAX_PATTERN_NEEDLES = 50;
 
 	/**
-	 * Per-request memo of registered pattern slugs that contain a block, keyed by block name and registry signature.
+	 * Reference types followed only when a search opts in, mapped to the block that
+	 * references them and the attribute holding the reference.
 	 *
-	 * @var array<string, string[]>
+	 * @var array<string, array{block: string, attr: string}>
 	 */
-	private $patterns_containing = array();
+	const OPT_IN_REFERENCES = array(
+		'wp_block'         => array(
+			'block' => 'core/block',
+			'attr'  => 'ref',
+		),
+		'wp_template_part' => array(
+			'block' => 'core/template-part',
+			'attr'  => 'slug',
+		),
+		'wp_navigation'    => array(
+			'block' => 'core/navigation',
+			'attr'  => 'ref',
+		),
+	);
+
+	/**
+	 * Whether the search in progress follows synced pattern, template part and
+	 * navigation references. Registered pattern (`core/pattern`) references are
+	 * always followed.
+	 *
+	 * @var bool
+	 */
+	private $follow_references = false;
+
+	/**
+	 * Memo key prefix for the search in progress: cache generation plus registry
+	 * signature, computed once per search() call.
+	 *
+	 * @var string
+	 */
+	private $memo_scope = '';
+
+	/**
+	 * Per-request memo of references that contain a block, keyed by memo scope,
+	 * block and follow mode.
+	 *
+	 * @var array<string, array<string, string[]>>
+	 */
+	private $references_containing = array();
+
+	/**
+	 * Per-request memo of loaded reference content, keyed by memo scope and reference key.
+	 *
+	 * @var array<string, array{content: string, title: string}|null>
+	 */
+	private $reference_cache = array();
 
 	/**
 	 * Register the cache-invalidation hooks. Call once at bootstrap.
@@ -109,13 +155,18 @@ class Search_Service {
 	 * @param string   $block       Block name (e.g. core/paragraph).
 	 * @param string   $post_type   Post type slug or "all" (only used for the "posts" source).
 	 * @param string[] $post_status Statuses to include for post-based sources (publish, draft, pending, future, private).
-	 * @param string[] $sources     Subset of: posts, templates, parts, patterns. Defaults to ["posts"].
+	 * @param string[] $sources           Subset of: posts, templates, parts, patterns. Defaults to ["posts"].
+	 * @param bool     $follow_references Also find the block inside synced patterns, template parts
+	 *                                    and navigation menus that the content references.
 	 * @return array
 	 */
-	public function search( $block, $post_type, $post_status, $sources = array( 'posts' ) ) {
+	public function search( $block, $post_type, $post_status, $sources = array( 'posts' ), $follow_references = false ) {
 		if ( empty( $sources ) ) {
 			return array();
 		}
+
+		$this->follow_references = (bool) $follow_references;
+		$this->memo_scope        = $this->get_generation() . '|' . $this->get_registry_signature();
 
 		$cache_key = $this->get_cache_key( $block, $post_type, $post_status, $sources );
 		$results   = get_transient( $cache_key );
@@ -154,9 +205,10 @@ class Search_Service {
 			 * @param string   $block       Block name searched for.
 			 * @param string   $post_type   Post type slug or "all".
 			 * @param string[] $post_status Statuses included.
-			 * @param string[] $sources     Sources included.
+			 * @param string[] $sources           Sources included.
+			 * @param bool     $follow_references Whether references were followed.
 			 */
-			$results = apply_filters( 'block_finder_results', $results, $block, $post_type, $post_status, $sources );
+			$results = apply_filters( 'block_finder_results', $results, $block, $post_type, $post_status, $sources, $this->follow_references );
 
 			set_transient( $cache_key, $results, self::CACHE_EXPIRATION );
 		}
@@ -289,8 +341,10 @@ class Search_Service {
 	 *
 	 * Matches the block's serialized comment (core blocks are serialized without the
 	 * `core/` prefix, but the parser also accepts the explicit form), plus references to
-	 * the registered patterns that contain the block. Pattern attributes are serialized
-	 * with unescaped slashes by both the JS and PHP serializers.
+	 * the patterns, synced patterns, template parts and navigation menus that contain the
+	 * block. Attributes are serialized with unescaped slashes by both the JS and PHP
+	 * serializers. Needles may over-match (e.g. `"ref":12` matches `"ref":123`); callers
+	 * confirm candidates by parsing.
 	 *
 	 * @param string $block Block name.
 	 * @return string[]
@@ -316,13 +370,38 @@ class Search_Service {
 			}
 		}
 
-		$slugs = $this->get_patterns_containing( $block );
+		$comment = array(
+			'pattern'          => 'pattern',
+			'wp_block'         => 'block ',
+			'wp_template_part' => 'template-part',
+			'wp_navigation'    => 'navigation ',
+		);
 
-		if ( count( $slugs ) > self::MAX_PATTERN_NEEDLES ) {
-			$needles[] = '%<!-- wp:pattern%';
-		} else {
-			foreach ( $slugs as $slug ) {
-				$needles[] = '%<!-- wp:pattern%' . $wpdb->esc_like( '"' . $slug . '"' ) . '%';
+		foreach ( $this->get_references_containing( $block ) as $type => $ids ) {
+			if ( empty( $ids ) ) {
+				continue;
+			}
+
+			$prefix = '%<!-- wp:' . $comment[ $type ] . '%';
+
+			if ( count( $ids ) > self::MAX_PATTERN_NEEDLES ) {
+				$needles[] = $prefix;
+				continue;
+			}
+
+			foreach ( $ids as $id ) {
+				switch ( $type ) {
+					case 'pattern':
+						$needles[] = $prefix . $wpdb->esc_like( '"' . $id . '"' ) . '%';
+						break;
+					case 'wp_template_part':
+						// Template part IDs are `theme//slug`; content references the slug.
+						$slug      = substr( (string) strrchr( $id, '/' ), 1 );
+						$needles[] = $prefix . $wpdb->esc_like( '"slug":"' . $slug . '"' ) . '%';
+						break;
+					default:
+						$needles[] = $prefix . $wpdb->esc_like( '"ref":' . $id ) . '%';
+				}
 			}
 		}
 
@@ -330,69 +409,97 @@ class Search_Service {
 	}
 
 	/**
-	 * Slugs of registered patterns that contain the block, directly or through nested
-	 * `core/pattern` references.
+	 * References that contain the block, directly or through nested references.
+	 *
+	 * Registered patterns are always considered; synced patterns, template parts and
+	 * navigation menus only when the search follows references.
 	 *
 	 * @param string $block Block name.
-	 * @return string[]
+	 * @return array<string, string[]> Reference IDs keyed by type (pattern, wp_block, wp_template_part, wp_navigation).
 	 */
-	private function get_patterns_containing( $block ) {
-		// Keyed on the registry signature so patterns registered later in the request are seen.
-		$memo_key = $block . '|' . $this->get_registry_signature();
-		if ( isset( $this->patterns_containing[ $memo_key ] ) ) {
-			return $this->patterns_containing[ $memo_key ];
+	private function get_references_containing( $block ) {
+		// Keyed so content edits and registrations later in the request are seen.
+		$memo_key = implode( '|', array( $this->memo_scope, $block, (int) $this->follow_references ) );
+		if ( isset( $this->references_containing[ $memo_key ] ) ) {
+			return $this->references_containing[ $memo_key ];
 		}
 
-		$memo  = array();
-		$slugs = array();
+		$candidates = array(
+			'pattern' => wp_list_pluck( WP_Block_Patterns_Registry::get_instance()->get_all_registered(), 'name' ),
+		);
 
-		foreach ( WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $entry ) {
-			if ( ! empty( $entry['name'] ) && $this->pattern_contains( $entry['name'], $block, $memo, array() ) ) {
-				$slugs[] = $entry['name'];
+		if ( $this->follow_references ) {
+			foreach ( array( 'wp_block', 'wp_navigation' ) as $post_type ) {
+				$candidates[ $post_type ] = array_map(
+					'strval',
+					get_posts(
+						array(
+							'post_type'        => $post_type,
+							'post_status'      => 'publish',
+							'posts_per_page'   => -1,
+							'fields'           => 'ids',
+							'no_found_rows'    => true,
+							'suppress_filters' => true,
+						)
+					)
+				);
+			}
+			$candidates['wp_template_part'] = wp_list_pluck( get_block_templates( array(), 'wp_template_part' ), 'id' );
+		}
+
+		$memo   = array();
+		$result = array();
+
+		foreach ( $candidates as $type => $ids ) {
+			$result[ $type ] = array();
+			foreach ( $ids as $id ) {
+				if ( '' !== (string) $id && $this->reference_contains( $type . ':' . $id, $block, $memo, array() ) ) {
+					$result[ $type ][] = (string) $id;
+				}
 			}
 		}
 
-		$this->patterns_containing[ $memo_key ] = $slugs;
+		$this->references_containing[ $memo_key ] = $result;
 
-		return $slugs;
+		return $result;
 	}
 
 	/**
-	 * Whether a registered pattern contains the block.
+	 * Whether a referenced entity contains the block.
 	 *
-	 * @param string              $slug     Pattern slug.
+	 * @param string              $key      Reference key, `{type}:{id}`.
 	 * @param string              $block    Block name.
-	 * @param array<string, bool> $memo     Results so far, by slug (by reference).
-	 * @param array<string, bool> $visiting Slugs on the current reference path, for cycle protection.
+	 * @param array<string, bool> $memo     Results so far, by key (by reference).
+	 * @param array<string, bool> $visiting Keys on the current reference path, for cycle protection.
 	 * @return bool
 	 */
-	private function pattern_contains( $slug, $block, &$memo, $visiting ) {
-		if ( isset( $memo[ $slug ] ) ) {
-			return $memo[ $slug ];
+	private function reference_contains( $key, $block, &$memo, $visiting ) {
+		if ( isset( $memo[ $key ] ) ) {
+			return $memo[ $key ];
 		}
-		if ( isset( $visiting[ $slug ] ) ) {
+		if ( isset( $visiting[ $key ] ) ) {
 			return false;
 		}
 
-		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( $slug );
-		if ( empty( $pattern['content'] ) ) {
-			$memo[ $slug ] = false;
+		$loaded = $this->load_reference( $key );
+		if ( ! $loaded ) {
+			$memo[ $key ] = false;
 			return false;
 		}
 
-		$visiting[ $slug ] = true;
-		$memo[ $slug ]     = $this->blocks_contain( parse_blocks( $pattern['content'] ), $block, $memo, $visiting );
+		$visiting[ $key ] = true;
+		$memo[ $key ]     = $this->blocks_contain( parse_blocks( $loaded['content'] ), $block, $memo, $visiting );
 
-		return $memo[ $slug ];
+		return $memo[ $key ];
 	}
 
 	/**
-	 * Whether parsed blocks contain the block, following `core/pattern` references.
+	 * Whether parsed blocks contain the block, following references.
 	 *
 	 * @param array               $blocks   Parsed blocks.
 	 * @param string              $block    Block name.
-	 * @param array<string, bool> $memo     Pattern results so far (by reference).
-	 * @param array<string, bool> $visiting Pattern slugs on the current path.
+	 * @param array<string, bool> $memo     Reference results so far (by reference).
+	 * @param array<string, bool> $visiting Reference keys on the current path.
 	 * @return bool
 	 */
 	private function blocks_contain( $blocks, $block, &$memo, $visiting ) {
@@ -403,19 +510,107 @@ class Search_Service {
 			if ( self::block_name_matches( $parsed['blockName'], $block ) ) {
 				return true;
 			}
-			if (
-				'core/pattern' === $parsed['blockName']
-				&& ! empty( $parsed['attrs']['slug'] )
-				&& $this->pattern_contains( $parsed['attrs']['slug'], $block, $memo, $visiting )
-			) {
+
+			$key = $this->get_reference_key( $parsed );
+			if ( $key && $this->reference_contains( $key, $block, $memo, $visiting ) ) {
 				return true;
 			}
+
 			if ( ! empty( $parsed['innerBlocks'] ) && $this->blocks_contain( $parsed['innerBlocks'], $block, $memo, $visiting ) ) {
 				return true;
 			}
 		}
 
 		return false;
+	}
+
+	/**
+	 * Reference key (`{type}:{id}`) for a parsed block that points at other content.
+	 *
+	 * `core/pattern` is always followed; `core/block`, `core/template-part` and
+	 * `core/navigation` only when the search follows references.
+	 *
+	 * @param array $parsed Parsed block.
+	 * @return string|null
+	 */
+	private function get_reference_key( $parsed ) {
+		$attrs = $parsed['attrs'] ?? array();
+
+		if ( 'core/pattern' === $parsed['blockName'] ) {
+			return empty( $attrs['slug'] ) ? null : 'pattern:' . $attrs['slug'];
+		}
+
+		if ( ! $this->follow_references ) {
+			return null;
+		}
+
+		foreach ( self::OPT_IN_REFERENCES as $type => $reference ) {
+			if ( $reference['block'] !== $parsed['blockName'] || empty( $attrs[ $reference['attr'] ] ) ) {
+				continue;
+			}
+
+			if ( 'wp_template_part' === $type ) {
+				$theme = ! empty( $attrs['theme'] ) ? $attrs['theme'] : get_stylesheet();
+				return $type . ':' . $theme . '//' . $attrs['slug'];
+			}
+
+			return $type . ':' . (int) $attrs[ $reference['attr'] ];
+		}
+
+		return null;
+	}
+
+	/**
+	 * Load the content and title of a referenced entity.
+	 *
+	 * Synced patterns and navigation menus must be published, as that's all core renders.
+	 *
+	 * @param string $key Reference key, `{type}:{id}`.
+	 * @return array{content: string, title: string}|null
+	 */
+	private function load_reference( $key ) {
+		$memo_key = $this->memo_scope . '|' . $key;
+		if ( array_key_exists( $memo_key, $this->reference_cache ) ) {
+			return $this->reference_cache[ $memo_key ];
+		}
+
+		list( $type, $id ) = explode( ':', $key, 2 );
+		$loaded            = null;
+
+		switch ( $type ) {
+			case 'pattern':
+				$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( $id );
+				if ( ! empty( $pattern['content'] ) ) {
+					$loaded = array(
+						'content' => $pattern['content'],
+						'title'   => $pattern['title'] ?? $id,
+					);
+				}
+				break;
+
+			case 'wp_template_part':
+				$template = get_block_template( $id, 'wp_template_part' );
+				if ( $template && ! empty( $template->content ) ) {
+					$loaded = array(
+						'content' => $template->content,
+						'title'   => $template->title ? $template->title : $template->slug,
+					);
+				}
+				break;
+
+			default:
+				$post = get_post( (int) $id );
+				if ( $post && $type === $post->post_type && 'publish' === $post->post_status && '' !== $post->post_content ) {
+					$loaded = array(
+						'content' => $post->post_content,
+						'title'   => $post->post_title,
+					);
+				}
+		}
+
+		$this->reference_cache[ $memo_key ] = $loaded;
+
+		return $loaded;
 	}
 
 	/**
@@ -612,29 +807,29 @@ class Search_Service {
 	 */
 	private function find_block_instances( $content, $target ) {
 		$instances = array();
-		$this->traverse_blocks( parse_blocks( $content ), $target, array(), $instances );
+		$this->traverse_blocks( parse_blocks( $content ), $target, array(), $instances, null, array() );
 		return $instances;
 	}
 
 	/**
 	 * Recursive traversal that records each match with its parent chain.
 	 *
-	 * Recurses into `core/pattern` references by looking the pattern up in the
-	 * patterns registry and walking its content — modern block themes (TT24,
-	 * TT25, etc.) often have template parts whose content is just a pattern
-	 * reference, with the actual blocks living inside the registered pattern.
+	 * Follows `core/pattern` references into the registered pattern's content (modern
+	 * block themes often keep a template part's real blocks in a pattern). When the
+	 * search follows references, also walks into synced patterns (`core/block`),
+	 * template parts and navigation menus. Matches found through a reference record the
+	 * closest reference as `via`.
 	 *
-	 * `core/template-part` and `core/block` references are NOT followed; those
-	 * entities surface on their own when their source is included in the search.
-	 *
-	 * @param array  $blocks       Parsed blocks.
-	 * @param string $target       Block name to find.
-	 * @param array  $parent_chain Names of ancestor blocks at this depth.
-	 * @param array  $instances    Accumulator (by reference).
+	 * @param array                                               $blocks       Parsed blocks.
+	 * @param string                                              $target       Block name to find.
+	 * @param string[]                                            $parent_chain Names of ancestor blocks at this depth.
+	 * @param array                                               $instances    Accumulator (by reference).
+	 * @param array{type: string, id: string, title: string}|null $via    Closest reference, if inside one.
+	 * @param array<string, bool>                                 $visiting     Reference keys on the current path.
 	 */
-	private function traverse_blocks( $blocks, $target, $parent_chain, &$instances ) {
-		// Cheap recursion guard — prevents pathological pattern cycles from hanging the search.
-		if ( count( $parent_chain ) > 20 ) {
+	private function traverse_blocks( $blocks, $target, $parent_chain, &$instances, $via, $visiting ) {
+		// Depth guard, in addition to cycle protection on references.
+		if ( count( $parent_chain ) > 30 ) {
 			return;
 		}
 
@@ -643,37 +838,40 @@ class Search_Service {
 				continue;
 			}
 
+			$chain = array_merge( $parent_chain, array( $block['blockName'] ) );
+
 			if ( self::block_name_matches( $block['blockName'], $target ) ) {
 				$instances[] = array(
 					'name'         => $block['blockName'],
 					'is_root'      => empty( $parent_chain ),
 					'parent_chain' => $parent_chain,
 					'depth'        => count( $parent_chain ),
+					'via'          => $via,
 				);
 			}
 
-			if (
-				'core/pattern' === $block['blockName']
-				&& ! empty( $block['attrs']['slug'] )
-			) {
-				$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( $block['attrs']['slug'] );
-				if ( $pattern && ! empty( $pattern['content'] ) ) {
+			$key = $this->get_reference_key( $block );
+			if ( $key && ! isset( $visiting[ $key ] ) ) {
+				$loaded = $this->load_reference( $key );
+				if ( $loaded ) {
+					list( $type, $id ) = explode( ':', $key, 2 );
 					$this->traverse_blocks(
-						parse_blocks( $pattern['content'] ),
+						parse_blocks( $loaded['content'] ),
 						$target,
-						array_merge( $parent_chain, array( $block['blockName'] ) ),
-						$instances
+						$chain,
+						$instances,
+						array(
+							'type'  => $type,
+							'id'    => $id,
+							'title' => $loaded['title'],
+						),
+						$visiting + array( $key => true )
 					);
 				}
 			}
 
 			if ( ! empty( $block['innerBlocks'] ) ) {
-				$this->traverse_blocks(
-					$block['innerBlocks'],
-					$target,
-					array_merge( $parent_chain, array( $block['blockName'] ) ),
-					$instances
-				);
+				$this->traverse_blocks( $block['innerBlocks'], $target, $chain, $instances, $via, $visiting );
 			}
 		}
 	}
@@ -708,6 +906,7 @@ class Search_Service {
 			$post_type,
 			implode( ',', $statuses ),
 			implode( ',', $sorted_sources ),
+			$this->follow_references ? 'refs' : 'norefs',
 		);
 
 		return self::CACHE_PREFIX . md5( implode( '|', $parts ) );
