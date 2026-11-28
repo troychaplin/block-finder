@@ -18,6 +18,7 @@ Prefix the change with one of these keywords:
 
 ### Added
 
+-   REST API v2: `GET /wp-json/block-finder/v2/usage` returns JSON items (title, source, status, edit and view links, instance counts, and each instance's ancestor blocks with titles), with `X-WP-Total` / `X-WP-TotalPages` headers, prev/next `Link` headers, `_fields` support, server-side `search`, `nested`, `orderby` (`title` or `count`), `order`, `page` and `per_page`
 -   Search for any block name, including blocks that are no longer registered (e.g. from a deactivated plugin): type the name, such as `my-plugin/my-block`, into the block picker, or pass it to the CLI or REST API
 -   Namespace wildcards: search `my-plugin/*` to find every block from one plugin. Each match reports which block it is
 -   The block picker now lists blocks hidden from the inserter, such as Synced pattern (`core/block`), Footnotes, and deprecated blocks, after the regular blocks

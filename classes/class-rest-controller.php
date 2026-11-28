@@ -197,15 +197,10 @@ class REST_Controller extends WP_REST_Controller {
 		$post_status = (array) $request->get_param( 'post_status' );
 		$sources     = (array) $request->get_param( 'sources' );
 
-		// Site Editor sources require theme-level edit caps. Drop them silently for users without.
-		if ( ! current_user_can( 'edit_theme_options' ) ) {
-			$sources = array_values( array_diff( $sources, array( 'templates', 'parts' ) ) );
-		}
-
-		$results = $this->search_service->search( $block, $post_type, $post_status, $sources );
-
-		// The search cache is shared across users, so scope the rows to the current user here.
-		$results = array_values( array_filter( $results, array( $this, 'current_user_can_see_result' ) ) );
+		$sources = Result_Access::filter_sources( $sources );
+		$results = Result_Access::filter_results(
+			$this->search_service->search( $block, $post_type, $post_status, $sources )
+		);
 
 		if ( empty( $results ) ) {
 			$html = $this->render_no_results( $block, $post_type );
@@ -219,31 +214,6 @@ class REST_Controller extends WP_REST_Controller {
 				'total' => count( $results ),
 			)
 		);
-	}
-
-	/**
-	 * Whether the current user may see a result row.
-	 *
-	 * Post-backed rows (posts and synced patterns) require `edit_post` on that post, which
-	 * covers other authors' drafts and private posts the same way wp-admin list tables do.
-	 * Template / part rows are already gated by `edit_theme_options` in get_items(), and
-	 * registered patterns come from theme or plugin code rather than user content.
-	 *
-	 * @param array $result Result row from Search_Service::search().
-	 * @return bool
-	 */
-	private function current_user_can_see_result( $result ) {
-		$source = $result['source'] ?? 'post';
-
-		if ( 'template' === $source || 'part' === $source ) {
-			return true;
-		}
-
-		if ( 'pattern' === $source && ! is_numeric( $result['id'] ) ) {
-			return true;
-		}
-
-		return current_user_can( 'edit_post', (int) $result['id'] );
 	}
 
 	/**
