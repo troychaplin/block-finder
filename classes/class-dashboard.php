@@ -41,29 +41,19 @@ class Dashboard {
 	 * Output the search form. Submission is handled client-side against the REST endpoint.
 	 */
 	public function render_form() {
-		$inserter_blocks      = $this->get_inserter_blocks();
+		$blocks_data          = $this->get_block_options();
 		$gutenberg_post_types = Post_Types::get_editor_post_types();
 
-		if ( empty( $inserter_blocks ) || empty( $gutenberg_post_types ) ) {
+		if ( empty( $blocks_data ) || empty( $gutenberg_post_types ) ) {
 			echo '<div class="block-finder-empty-state">';
 			if ( empty( $gutenberg_post_types ) ) {
 				echo '<p>' . esc_html__( 'No post types with editor support found.', 'block-finder' ) . '</p>';
 			}
-			if ( empty( $inserter_blocks ) ) {
+			if ( empty( $blocks_data ) ) {
 				echo '<p>' . esc_html__( 'No blocks are registered.', 'block-finder' ) . '</p>';
 			}
 			echo '</div>';
 			return;
-		}
-
-		$blocks_data = array();
-		foreach ( $inserter_blocks as $block_name => $block_type ) {
-			if ( ! empty( $block_type->title ) ) {
-				$blocks_data[] = array(
-					'value' => $block_name,
-					'label' => $block_type->title,
-				);
-			}
 		}
 
 		$post_types_data = array(
@@ -140,23 +130,39 @@ class Dashboard {
 	}
 
 	/**
-	 * Inserter-visible blocks sorted alphabetically by title.
+	 * Every registered block as a combobox option.
 	 *
-	 * @return array<string, \WP_Block_Type>
+	 * Blocks hidden from the inserter (e.g. Synced pattern, Footnotes, and deprecated blocks
+	 * that may still be in content) are worth searching for, so they're included after the visible ones
+	 * with a label that says so. Each group is sorted by title.
+	 *
+	 * @return array<int, array{value: string, label: string}>
 	 */
-	private function get_inserter_blocks() {
-		$all_blocks = WP_Block_Type_Registry::get_instance()->get_all_registered();
+	public function get_block_options() {
+		$visible = array();
+		$hidden  = array();
 
-		$inserter_blocks = array_filter(
-			$all_blocks,
-			static fn( $block_type ) => $block_type->supports['inserter'] ?? true
-		);
+		foreach ( WP_Block_Type_Registry::get_instance()->get_all_registered() as $block_name => $block_type ) {
+			$title = $block_type->title ? $block_type->title : $block_name;
 
-		uasort(
-			$inserter_blocks,
-			static fn( $a, $b ) => strcmp( $a->title, $b->title )
-		);
+			if ( $block_type->supports['inserter'] ?? true ) {
+				$visible[] = array(
+					'value' => $block_name,
+					'label' => $title,
+				);
+			} else {
+				$hidden[] = array(
+					'value' => $block_name,
+					/* translators: %s: block title */
+					'label' => sprintf( __( '%s (not in inserter)', 'block-finder' ), $title ),
+				);
+			}
+		}
 
-		return $inserter_blocks;
+		$by_label = static fn( $a, $b ) => strcasecmp( $a['label'], $b['label'] );
+		usort( $visible, $by_label );
+		usort( $hidden, $by_label );
+
+		return array_merge( $visible, $hidden );
 	}
 }

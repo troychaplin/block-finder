@@ -116,9 +116,11 @@ class REST_Controller extends WP_REST_Controller {
 	public function get_collection_params() {
 		return array(
 			'block'       => array(
-				'description'       => __( 'Block name to search for (e.g. core/paragraph).', 'block-finder' ),
+				'description'       => __( 'Block name to search for (e.g. core/paragraph), or a namespace wildcard (e.g. my-plugin/*). The block does not need to be registered.', 'block-finder' ),
 				'type'              => 'string',
 				'required'          => true,
+				'pattern'           => Search_Service::TARGET_PATTERN,
+				'validate_callback' => 'rest_validate_request_arg',
 				'sanitize_callback' => 'sanitize_text_field',
 			),
 			'post_type'   => array(
@@ -245,6 +247,21 @@ class REST_Controller extends WP_REST_Controller {
 	}
 
 	/**
+	 * Human-readable label for a search target.
+	 *
+	 * Registered blocks use their title, wildcards and unregistered blocks (e.g. from a
+	 * deactivated plugin) fall back to the name itself.
+	 *
+	 * @param string $block Block name or `namespace/*`.
+	 * @return string
+	 */
+	private function get_block_label( $block ) {
+		$block_type = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
+
+		return $block_type && $block_type->title ? $block_type->title : $block;
+	}
+
+	/**
 	 * Render the "no results" message for a given block + post type combination.
 	 *
 	 * @param string $block     Block name.
@@ -252,8 +269,7 @@ class REST_Controller extends WP_REST_Controller {
 	 * @return string
 	 */
 	private function render_no_results( $block, $post_type ) {
-		$block_type      = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
-		$block_label     = $block_type ? $block_type->title : ucwords( str_replace( '-', ' ', str_replace( 'core/', '', $block ) ) );
+		$block_label     = $this->get_block_label( $block );
 		$post_type_label = 'all' === $post_type
 			? __( 'any post type', 'block-finder' )
 			: ( get_post_type_object( $post_type )?->labels?->name ?? $post_type );
@@ -325,8 +341,7 @@ class REST_Controller extends WP_REST_Controller {
 		$offset        = ( $page - 1 ) * self::RESULTS_PER_PAGE;
 		$paged_results = array_slice( $results, $offset, self::RESULTS_PER_PAGE );
 
-		$block_type  = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
-		$block_label = $block_type ? $block_type->title : ucwords( str_replace( '-', ' ', str_replace( 'core/', '', $block ) ) );
+		$block_label = $this->get_block_label( $block );
 		$scope_label = $this->get_result_scope_label( $sources, $post_type, $total_results );
 
 		$heading = sprintf(

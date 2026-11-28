@@ -54,6 +54,14 @@ class Search_Service {
 	const CACHE_VERSION = 2;
 
 	/**
+	 * Valid search target: a block name as accepted by register_block_type()
+	 * (`namespace/name`), or a namespace wildcard (`namespace/*`).
+	 *
+	 * @var string
+	 */
+	const TARGET_PATTERN = '^[a-z0-9-]+/(?:[a-z0-9-]+|\\*)$';
+
+	/**
 	 * Posts whose content is loaded per query. Candidate IDs are fetched first, then
 	 * content in chunks of this size, so memory stays bounded on large sites.
 	 *
@@ -290,10 +298,22 @@ class Search_Service {
 	private function get_content_needles( $block ) {
 		global $wpdb;
 
-		$needles = array( '%<!-- wp:' . $wpdb->esc_like( $block ) . '%' );
+		if ( self::is_wildcard( $block ) ) {
+			$namespace = self::get_wildcard_namespace( $block );
 
-		if ( str_starts_with( $block, 'core/' ) ) {
-			$needles[] = '%<!-- wp:' . $wpdb->esc_like( substr( $block, strlen( 'core/' ) ) ) . '%';
+			// Core blocks are serialized without a namespace, which LIKE can't tell apart
+			// from other blocks, so `core/*` has to consider every post containing blocks.
+			$needles = array(
+				'core' === $namespace
+					? '%<!-- wp:%'
+					: '%<!-- wp:' . $wpdb->esc_like( $namespace . '/' ) . '%',
+			);
+		} else {
+			$needles = array( '%<!-- wp:' . $wpdb->esc_like( $block ) . '%' );
+
+			if ( str_starts_with( $block, 'core/' ) ) {
+				$needles[] = '%<!-- wp:' . $wpdb->esc_like( substr( $block, strlen( 'core/' ) ) ) . '%';
+			}
 		}
 
 		$slugs = $this->get_patterns_containing( $block );
@@ -380,7 +400,7 @@ class Search_Service {
 			if ( empty( $parsed['blockName'] ) ) {
 				continue;
 			}
-			if ( $parsed['blockName'] === $block ) {
+			if ( self::block_name_matches( $parsed['blockName'], $block ) ) {
 				return true;
 			}
 			if (
@@ -549,10 +569,45 @@ class Search_Service {
 	}
 
 	/**
+	 * Whether a search target is a namespace wildcard such as `my-plugin/*`.
+	 *
+	 * @param string $target Block name or wildcard.
+	 * @return bool
+	 */
+	public static function is_wildcard( $target ) {
+		return str_ends_with( $target, '/*' );
+	}
+
+	/**
+	 * Namespace of a wildcard target (`my-plugin/*` → `my-plugin`).
+	 *
+	 * @param string $target Wildcard target.
+	 * @return string
+	 */
+	public static function get_wildcard_namespace( $target ) {
+		return substr( $target, 0, -2 );
+	}
+
+	/**
+	 * Whether a block name matches a search target (exact name or namespace wildcard).
+	 *
+	 * @param string $name   Parsed block name.
+	 * @param string $target Block name or `namespace/*`.
+	 * @return bool
+	 */
+	public static function block_name_matches( $name, $target ) {
+		if ( self::is_wildcard( $target ) ) {
+			return str_starts_with( $name, self::get_wildcard_namespace( $target ) . '/' );
+		}
+
+		return $name === $target;
+	}
+
+	/**
 	 * Parse blocks in content and locate every instance of $target with its parent chain.
 	 *
 	 * @param string $content Post content.
-	 * @param string $target  Block name to find.
+	 * @param string $target  Block name (or `namespace/*`) to find.
 	 * @return array
 	 */
 	private function find_block_instances( $content, $target ) {
@@ -588,8 +643,9 @@ class Search_Service {
 				continue;
 			}
 
-			if ( $block['blockName'] === $target ) {
+			if ( self::block_name_matches( $block['blockName'], $target ) ) {
 				$instances[] = array(
+					'name'         => $block['blockName'],
 					'is_root'      => empty( $parent_chain ),
 					'parent_chain' => $parent_chain,
 					'depth'        => count( $parent_chain ),

@@ -217,4 +217,23 @@ class Test_REST_Controller extends WP_UnitTestCase {
 		$contributor = $this->search_as( 'contributor', array( 'sources' => array( 'templates' ) ) )->get_data();
 		$this->assertSame( 0, $contributor['total'] );
 	}
+
+	/**
+	 * Malformed block names are rejected.
+	 */
+	public function test_rejects_malformed_block_name() {
+		$response = $this->search_as( 'administrator', array( 'block' => 'not a block' ) );
+
+		$this->assertSame( 400, $response->get_status() );
+	}
+
+	/**
+	 * Namespace wildcards are accepted.
+	 */
+	public function test_accepts_namespace_wildcard() {
+		$data = $this->search_as( 'administrator', array( 'block' => 'block-finder-test/*' ) )->get_data();
+
+		$this->assertSame( count( self::$posts ), $data['total'] );
+		$this->assertStringContainsString( 'block-finder-test/*', $data['html'] );
+	}
 }

@@ -478,4 +478,87 @@ class Test_Search_Service extends WP_UnitTestCase {
 		$this->assertCount( $count, $results );
 		$this->assertSame( $sorted, $titles );
 	}
+
+	/**
+	 * A namespace wildcard matches every block in that namespace and records which one matched.
+	 */
+	public function test_namespace_wildcard_matches_every_block_in_namespace() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_content' => '<!-- wp:block-finder-test/one /-->'
+					. $this->group( '<!-- wp:block-finder-test/two /-->' )
+					. '<!-- wp:block-finder-other/three /-->',
+			)
+		);
+		$other   = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:block-finder-other/three /-->' )
+		);
+
+		$results = $this->service->search( 'block-finder-test/*', 'all', array( 'publish' ) );
+		$row     = $this->find_row( $results, $post_id );
+
+		$this->assertNotNull( $row );
+		$this->assertNull( $this->find_row( $results, $other ) );
+		$this->assertSame(
+			array( 'block-finder-test/one', 'block-finder-test/two' ),
+			wp_list_pluck( $row['block_instances'], 'name' )
+		);
+	}
+
+	/**
+	 * `core/*` matches core blocks, which are serialized without their namespace.
+	 */
+	public function test_core_wildcard_matches_unprefixed_core_blocks() {
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:paragraph --><p>x</p><!-- /wp:paragraph -->' )
+		);
+
+		$row = $this->find_row( $this->service->search( 'core/*', 'all', array( 'publish' ) ), $post_id );
+
+		$this->assertNotNull( $row );
+		$this->assertSame( 'core/paragraph', $row['block_instances'][0]['name'] );
+	}
+
+	/**
+	 * Wildcards are followed through registered patterns too.
+	 */
+	public function test_namespace_wildcard_follows_pattern_references() {
+		register_block_pattern(
+			self::PATTERN,
+			array(
+				'title'   => 'Contains target',
+				'content' => $this->target_markup(),
+			)
+		);
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:pattern {"slug":"' . self::PATTERN . '"} /-->' )
+		);
+
+		$this->assertNotNull( $this->find_row( $this->service->search( 'block-finder-test/*', 'all', array( 'publish' ) ), $post_id ) );
+	}
+
+	/**
+	 * Unregistered blocks (e.g. from a deactivated plugin) can be searched.
+	 */
+	public function test_finds_unregistered_blocks() {
+		$this->assertFalse( WP_Block_Type_Registry::get_instance()->is_registered( self::TARGET ) );
+
+		$post_id = self::factory()->post->create( array( 'post_content' => $this->target_markup() ) );
+
+		$this->assertNotNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $post_id ) );
+	}
+
+	/**
+	 * The shared target pattern accepts names and wildcards only.
+	 */
+	public function test_target_pattern() {
+		$pattern = '#' . Search_Service::TARGET_PATTERN . '#';
+
+		foreach ( array( 'core/paragraph', 'my-plugin/my-block', 'my-plugin/*', 'acme-core/widget' ) as $valid ) {
+			$this->assertSame( 1, preg_match( $pattern, $valid ), $valid );
+		}
+		foreach ( array( 'paragraph', 'core/', '*/*', 'Core/Paragraph', 'my-plugin/my-*', 'a/b/c', "core/paragraph'" ) as $invalid ) {
+			$this->assertSame( 0, preg_match( $pattern, $invalid ), $invalid );
+		}
+	}
 }

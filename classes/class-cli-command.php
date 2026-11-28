@@ -60,7 +60,7 @@ class CLI_Command {
 	 * ## OPTIONS
 	 *
 	 * <block>
-	 * : The block name to search for, e.g. core/paragraph or my-plugin/custom-block.
+	 * : The block name to search for, e.g. core/paragraph or my-plugin/custom-block, or a namespace wildcard such as my-plugin/*. The block does not need to be registered, so blocks from deactivated plugins can be found.
 	 *
 	 * [--post-type=<slug>]
 	 * : A specific post type slug, or "all" for every editor-supporting public type.
@@ -121,6 +121,9 @@ class CLI_Command {
 	 *     # Search across drafts too
 	 *     $ wp block-finder search core/cover --post-status=publish,draft
 	 *
+	 *     # Every block from one plugin, even if the plugin is deactivated
+	 *     $ wp block-finder search 'my-plugin/*' --format=count
+	 *
 	 *     # Include block-theme templates and patterns in the search
 	 *     $ wp block-finder search core/heading --sources=posts,templates,parts,patterns
 	 *
@@ -130,7 +133,11 @@ class CLI_Command {
 	 * @param array $assoc_args Named arguments.
 	 */
 	public function search( $args, $assoc_args ) {
-		$block      = (string) $args[0];
+		$block = (string) $args[0];
+
+		if ( ! preg_match( '#' . Search_Service::TARGET_PATTERN . '#', $block ) ) {
+			WP_CLI::error( sprintf( 'Invalid block name: %s. Use namespace/name (e.g. core/paragraph) or namespace/* (e.g. my-plugin/*).', $block ) );
+		}
 		$post_type  = (string) ( $assoc_args['post-type'] ?? 'all' );
 		$filter     = (string) ( $assoc_args['filter'] ?? 'all' );
 		$format     = (string) ( $assoc_args['format'] ?? 'table' );

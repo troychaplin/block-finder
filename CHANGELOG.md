@@ -16,12 +16,19 @@ Prefix the change with one of these keywords:
 
 ## [Unreleased]
 
+### Added
+
+-   Search for any block name, including blocks that are no longer registered (e.g. from a deactivated plugin): type the name, such as `my-plugin/my-block`, into the block picker, or pass it to the CLI or REST API
+-   Namespace wildcards: search `my-plugin/*` to find every block from one plugin. Each match reports which block it is
+-   The block picker now lists blocks hidden from the inserter, such as Synced pattern (`core/block`), Footnotes, and deprecated blocks, after the regular blocks
+
 ### Fixed
 
 -   Search results no longer go stale on sites with a persistent object cache (Redis, Memcached). Cached searches are now keyed on a cache generation that is bumped on content changes, instead of deleting transient rows from `wp_options`
 -   Activating, deactivating or updating plugins, and switching themes, now refreshes cached results right away (previously up to an hour stale)
 -   Blocks whose namespace contains `core/` (e.g. `acme-core/widget`) are now found; the search previously stripped `core/` from anywhere in the name
 -   Core blocks saved with the explicit namespace (`<!-- wp:core/quote -->`) are now found
+-   The REST API and CLI now reject malformed block names
 
 ### Changed
 
