@@ -71,15 +71,26 @@ class Dashboard {
 			),
 		);
 
-		if ( wp_is_block_theme() && current_user_can( 'edit_theme_options' ) ) {
-			$sources[] = array(
-				'value' => 'template',
-				'label' => __( 'Templates', 'block-finder' ),
-			);
-			$sources[] = array(
-				'value' => 'part',
-				'label' => __( 'Template parts', 'block-finder' ),
-			);
+		if ( current_user_can( 'edit_theme_options' ) ) {
+			if ( wp_is_block_theme() ) {
+				$sources[] = array(
+					'value' => 'template',
+					'label' => __( 'Templates', 'block-finder' ),
+				);
+				$sources[] = array(
+					'value' => 'part',
+					'label' => __( 'Template parts', 'block-finder' ),
+				);
+				$sources[] = array(
+					'value' => 'navigation',
+					'label' => __( 'Navigation menus', 'block-finder' ),
+				);
+			} elseif ( ! empty( $GLOBALS['wp_registered_sidebars'] ) ) {
+				$sources[] = array(
+					'value' => 'widget',
+					'label' => __( 'Widgets', 'block-finder' ),
+				);
+			}
 		}
 
 		$post_types = array();

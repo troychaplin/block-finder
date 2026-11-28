@@ -52,6 +52,8 @@ class Test_Dashboard extends WP_UnitTestCase {
 		$this->assertSame( array( 'post', 'pattern' ), array_slice( $sources, 0, 2 ) );
 		if ( wp_is_block_theme() ) {
 			$this->assertContains( 'template', $sources );
+			$this->assertContains( 'navigation', $sources );
+			$this->assertNotContains( 'widget', $sources, 'Block themes have no widget areas.' );
 		}
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'contributor' ) ) );
@@ -69,5 +71,23 @@ class Test_Dashboard extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'id="block-finder-root"', $html );
 		$this->assertStringContainsString( 'data-settings="', $html );
+	}
+
+	/**
+	 * Classic themes with widget areas offer the widgets source instead of Site Editor sources.
+	 */
+	public function test_settings_on_classic_theme() {
+		if ( ! wp_get_theme( 'twentytwentyone' )->exists() ) {
+			$this->markTestSkipped( 'Requires the Twenty Twenty-One classic theme.' );
+		}
+		switch_theme( 'twentytwentyone' );
+		register_sidebar( array( 'id' => 'bf-classic-sidebar' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$sources = wp_list_pluck( ( new Dashboard() )->get_settings()['sources'], 'value' );
+
+		$this->assertSame( array( 'post', 'pattern', 'widget' ), $sources );
+
+		unregister_sidebar( 'bf-classic-sidebar' );
 	}
 }

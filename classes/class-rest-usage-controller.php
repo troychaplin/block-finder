@@ -96,11 +96,11 @@ class REST_Usage_Controller extends WP_REST_Controller {
 				'sanitize_callback' => 'sanitize_text_field',
 			),
 			'sources'           => array(
-				'description' => __( 'Where to search. Templates and template parts require a block theme and the edit_theme_options capability.', 'block-finder' ),
+				'description' => __( 'Where to search. Templates, template parts and navigation menus apply to block themes, widgets to classic themes; all four require the edit_theme_options capability.', 'block-finder' ),
 				'type'        => 'array',
 				'items'       => array(
 					'type' => 'string',
-					'enum' => array( 'posts', 'patterns', 'templates', 'parts' ),
+					'enum' => array( 'posts', 'patterns', 'templates', 'parts', 'navigation', 'widgets' ),
 				),
 				'default'     => array( 'posts' ),
 			),
@@ -284,7 +284,7 @@ class REST_Usage_Controller extends WP_REST_Controller {
 			'type'       => 'object',
 			'properties' => array(
 				'id'           => array(
-					'description' => __( 'Post ID, template ID (theme//slug), or registered pattern name.', 'block-finder' ),
+					'description' => __( 'Post ID, template ID (theme//slug), registered pattern name, or widget ID (block-N).', 'block-finder' ),
 					'type'        => array( 'integer', 'string' ),
 					'context'     => array( 'view' ),
 					'readonly'    => true,
@@ -298,7 +298,7 @@ class REST_Usage_Controller extends WP_REST_Controller {
 				'source'       => array(
 					'description' => __( 'Where the item lives.', 'block-finder' ),
 					'type'        => 'string',
-					'enum'        => array( 'post', 'pattern', 'template', 'part' ),
+					'enum'        => array( 'post', 'pattern', 'template', 'part', 'navigation', 'widget' ),
 					'context'     => array( 'view' ),
 					'readonly'    => true,
 				),

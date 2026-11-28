@@ -33,7 +33,7 @@ export interface Instance {
 	via: Via | null;
 }
 
-export type Source = 'post' | 'pattern' | 'template' | 'part';
+export type Source = 'post' | 'pattern' | 'template' | 'part' | 'navigation' | 'widget';
 
 /**
  * One item from GET block-finder/v2/usage.

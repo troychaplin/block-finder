@@ -791,4 +791,102 @@ class Test_Search_Service extends WP_UnitTestCase {
 
 		$this->assertNotNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'posts' ), true ), $post_id ) );
 	}
+
+	/**
+	 * The navigation source searches wp_navigation posts and links to the Site Editor.
+	 */
+	public function test_navigation_source() {
+		$menu = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_navigation',
+				'post_title'   => 'Main menu',
+				'post_content' => $this->target_markup(),
+			)
+		);
+
+		$this->assertNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $menu ), 'Menus are not posts.' );
+
+		$row = $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'navigation' ) ), $menu );
+
+		$this->assertNotNull( $row );
+		$this->assertSame( 'navigation', $row['source'] );
+		$this->assertSame( 'Main menu', $row['title'] );
+		$this->assertStringContainsString( 'site-editor.php?p=/wp_navigation/' . $menu . '&canvas=edit', $row['edit_link'] );
+	}
+
+	/**
+	 * Register a sidebar holding block widgets.
+	 *
+	 * @param array<int, string> $widgets Widget number => content.
+	 * @param string[]           $placed  Widget IDs to place in the sidebar.
+	 * @param string[]           $inactive Widget IDs to leave inactive.
+	 */
+	private function set_up_widgets( $widgets, $placed, $inactive = array() ) {
+		register_sidebar(
+			array(
+				'id'   => 'bf-sidebar',
+				'name' => 'BF Sidebar',
+			)
+		);
+
+		$option = array( '_multiwidget' => 1 );
+		foreach ( $widgets as $number => $content ) {
+			$option[ $number ] = array( 'content' => $content );
+		}
+		update_option( 'widget_block', $option );
+
+		wp_set_sidebars_widgets(
+			array(
+				'wp_inactive_widgets' => $inactive,
+				'bf-sidebar'          => $placed,
+				'unregistered'        => array( 'block-9' ),
+			)
+		);
+	}
+
+	/**
+	 * The widgets source searches block widgets in registered sidebars only.
+	 */
+	public function test_widgets_source() {
+		$this->set_up_widgets(
+			array(
+				2 => $this->target_markup(),
+				3 => '<!-- wp:paragraph /-->',
+				4 => $this->target_markup(),
+				9 => $this->target_markup(),
+			),
+			array( 'block-2', 'block-3', 'text-1' ),
+			array( 'block-4' )
+		);
+
+		$results = $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'widgets' ) );
+
+		$this->assertSame( array( 'block-2' ), wp_list_pluck( $results, 'id' ), 'Inactive widgets and unregistered sidebars are skipped.' );
+		$this->assertSame( 'widget', $results[0]['source'] );
+		$this->assertSame( 'BF Sidebar: block widget 2', $results[0]['title'] );
+		$this->assertSame( admin_url( 'widgets.php' ), $results[0]['edit_link'] );
+
+		unregister_sidebar( 'bf-sidebar' );
+	}
+
+	/**
+	 * Saving widgets refreshes cached results.
+	 */
+	public function test_results_refresh_when_widgets_change() {
+		$this->set_up_widgets( array( 2 => '<!-- wp:paragraph /-->' ), array( 'block-2' ) );
+
+		$this->assertSame( array(), $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'widgets' ) ) );
+
+		update_option(
+			'widget_block',
+			array(
+				2              => array( 'content' => $this->target_markup() ),
+				'_multiwidget' => 1,
+			)
+		);
+
+		$this->assertCount( 1, $this->service->search( self::TARGET, 'all', array( 'publish' ), array( 'widgets' ) ) );
+
+		unregister_sidebar( 'bf-sidebar' );
+	}
 }

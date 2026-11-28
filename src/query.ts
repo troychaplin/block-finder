@@ -9,6 +9,8 @@ const SOURCE_TO_REQUEST: Record<string, string> = {
 	pattern: 'patterns',
 	template: 'templates',
 	part: 'parts',
+	navigation: 'navigation',
+	widget: 'widgets',
 };
 
 // List suits the narrow dashboard column; table stays available for wide screens.

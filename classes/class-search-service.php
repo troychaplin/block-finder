@@ -139,6 +139,10 @@ class Search_Service {
 		add_action( 'trashed_post', array( $this, 'invalidate_cache_for_post' ) );
 		add_action( 'untrashed_post', array( $this, 'invalidate_cache_for_post' ) );
 
+		// Block widgets live in options rather than posts.
+		add_action( 'update_option_widget_block', array( $this, 'invalidate_all_cache' ) );
+		add_action( 'update_option_sidebars_widgets', array( $this, 'invalidate_all_cache' ) );
+
 		// Code changes can add, remove, or rewrite registered blocks, patterns and templates.
 		add_action( 'switch_theme', array( $this, 'invalidate_all_cache' ) );
 		add_action( 'activated_plugin', array( $this, 'invalidate_all_cache' ) );
@@ -155,7 +159,7 @@ class Search_Service {
 	 * @param string   $block       Block name (e.g. core/paragraph).
 	 * @param string   $post_type   Post type slug or "all" (only used for the "posts" source).
 	 * @param string[] $post_status Statuses to include for post-based sources (publish, draft, pending, future, private).
-	 * @param string[] $sources           Subset of: posts, templates, parts, patterns. Defaults to ["posts"].
+	 * @param string[] $sources           Subset of: posts, patterns, templates, parts, navigation, widgets. Defaults to ["posts"].
 	 * @param bool     $follow_references Also find the block inside synced patterns, template parts
 	 *                                    and navigation menus that the content references.
 	 * @return array
@@ -196,6 +200,12 @@ class Search_Service {
 			}
 			if ( in_array( 'parts', $sources, true ) ) {
 				$results = array_merge( $results, $this->search_templates( $block, 'wp_template_part' ) );
+			}
+			if ( in_array( 'navigation', $sources, true ) ) {
+				$results = array_merge( $results, $this->search_navigation( $block, $post_status ) );
+			}
+			if ( in_array( 'widgets', $sources, true ) ) {
+				$results = array_merge( $results, $this->search_widgets( $block ) );
 			}
 
 			/**
@@ -759,6 +769,106 @@ class Search_Service {
 		}
 
 		usort( $results, static fn( $a, $b ) => strcmp( $a['title'], $b['title'] ) );
+
+		return $results;
+	}
+
+	/**
+	 * Search navigation menus (`wp_navigation` posts), which block themes render.
+	 *
+	 * @param string   $block       Block name.
+	 * @param string[] $post_status Statuses to include.
+	 * @return array
+	 */
+	private function search_navigation( $block, $post_status ) {
+		$results = array();
+
+		foreach ( $this->query_candidate_posts( array( 'wp_navigation' ), $post_status, $block ) as $post ) {
+			$instances = $this->find_block_instances( $post->post_content, $block );
+			if ( empty( $instances ) ) {
+				continue;
+			}
+
+			$results[] = array(
+				'id'              => $post->ID,
+				'title'           => $post->post_title ? $post->post_title : __( 'Untitled menu', 'block-finder' ),
+				'source'          => 'navigation',
+				'post_type'       => 'wp_navigation',
+				'status'          => $post->post_status,
+				'edit_link'       => add_query_arg(
+					array(
+						'p'      => '/wp_navigation/' . $post->ID,
+						'canvas' => 'edit',
+					),
+					admin_url( 'site-editor.php' )
+				),
+				'view_link'       => '',
+				'block_instances' => $instances,
+			);
+		}
+
+		return $results;
+	}
+
+	/**
+	 * Search block widgets placed in registered sidebars (classic themes).
+	 *
+	 * Block widgets are stored in the `widget_block` option. Only widgets assigned to a
+	 * registered sidebar are searched, as inactive widgets and sidebars left over from a
+	 * previous theme don't render.
+	 *
+	 * @param string $block Block name.
+	 * @return array
+	 */
+	private function search_widgets( $block ) {
+		global $wp_registered_sidebars;
+
+		$widgets = get_option( 'widget_block', array() );
+		if ( empty( $widgets ) || ! is_array( $widgets ) || empty( $wp_registered_sidebars ) ) {
+			return array();
+		}
+
+		$results = array();
+
+		foreach ( wp_get_sidebars_widgets() as $sidebar_id => $widget_ids ) {
+			if ( 'wp_inactive_widgets' === $sidebar_id || ! isset( $wp_registered_sidebars[ $sidebar_id ] ) || ! is_array( $widget_ids ) ) {
+				continue;
+			}
+
+			$sidebar_name = $wp_registered_sidebars[ $sidebar_id ]['name'] ?? $sidebar_id;
+
+			foreach ( $widget_ids as $widget_id ) {
+				if ( ! preg_match( '/^block-(\d+)$/', (string) $widget_id, $matches ) ) {
+					continue;
+				}
+
+				$content = $widgets[ (int) $matches[1] ]['content'] ?? '';
+				if ( '' === $content ) {
+					continue;
+				}
+
+				$instances = $this->find_block_instances( $content, $block );
+				if ( empty( $instances ) ) {
+					continue;
+				}
+
+				$results[] = array(
+					'id'              => $widget_id,
+					'title'           => sprintf(
+						/* translators: 1: sidebar name, 2: widget number */
+						__( '%1$s: block widget %2$d', 'block-finder' ),
+						$sidebar_name,
+						(int) $matches[1]
+					),
+					'source'          => 'widget',
+					'post_type'       => '',
+					'status'          => 'publish',
+					'edit_link'       => admin_url( 'widgets.php' ),
+					'view_link'       => '',
+					'block_instances' => $instances,
+				);
+			}
+		}
 
 		return $results;
 	}

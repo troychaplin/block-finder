@@ -15,7 +15,14 @@ namespace Block_Finder;
 class Result_Access {
 
 	/**
-	 * Drop sources the current user can't access. Site Editor sources require theme-level edit caps.
+	 * Sources that require the edit_theme_options capability.
+	 *
+	 * @var string[]
+	 */
+	const THEME_SOURCES = array( 'templates', 'parts', 'navigation', 'widgets' );
+
+	/**
+	 * Drop sources the current user can't access. Site Editor and widget sources require theme-level edit caps.
 	 *
 	 * @param string[] $sources Requested sources.
 	 * @return string[]
@@ -25,7 +32,7 @@ class Result_Access {
 			return array_values( $sources );
 		}
 
-		return array_values( array_diff( $sources, array( 'templates', 'parts' ) ) );
+		return array_values( array_diff( $sources, self::THEME_SOURCES ) );
 	}
 
 	/**
@@ -43,8 +50,9 @@ class Result_Access {
 	 *
 	 * Post-backed rows (posts and synced patterns) require `edit_post` on that post, which
 	 * covers other authors' drafts and private posts the same way wp-admin list tables do.
-	 * Template / part rows are gated by `edit_theme_options` in filter_sources(), and
-	 * registered patterns come from theme or plugin code rather than user content.
+	 * Template, part and widget rows require `edit_theme_options`; navigation menus are
+	 * posts whose edit capabilities core maps to `edit_theme_options`. Registered
+	 * patterns come from theme or plugin code rather than user content.
 	 *
 	 * @param array $result Result row.
 	 * @return bool
@@ -52,7 +60,7 @@ class Result_Access {
 	public static function can_see_result( $result ) {
 		$source = $result['source'] ?? 'post';
 
-		if ( 'template' === $source || 'part' === $source ) {
+		if ( in_array( $source, array( 'template', 'part', 'widget' ), true ) ) {
 			return current_user_can( 'edit_theme_options' );
 		}
 

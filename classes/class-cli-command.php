@@ -36,7 +36,7 @@ class CLI_Command {
 	 *
 	 * @var string[]
 	 */
-	private const ALLOWED_SOURCES = array( 'posts', 'patterns', 'templates', 'parts' );
+	private const ALLOWED_SOURCES = array( 'posts', 'patterns', 'templates', 'parts', 'navigation', 'widgets' );
 
 	/**
 	 * Default columns for table / CSV output.
@@ -75,7 +75,7 @@ class CLI_Command {
 	 * ---
 	 *
 	 * [--sources=<list>]
-	 * : Comma-separated sources to search. Allowed: posts, patterns, templates, parts. Templates and parts require a block theme.
+	 * : Comma-separated sources to search. Allowed: posts, patterns, templates, parts, navigation, widgets. Templates, parts and navigation apply to block themes; widgets to classic themes.
 	 * ---
 	 * default: posts
 	 * ---

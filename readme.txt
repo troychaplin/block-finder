@@ -9,7 +9,7 @@ Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Find any block, anywhere on your site — posts, patterns, templates, and template parts.
+Find any block, anywhere on your site — posts, patterns, templates, template parts, menus, and widgets.
 
 == Description ==
 
@@ -29,7 +29,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 
 * Type-ahead block picker, including blocks hidden from the inserter (synced patterns, footnotes, deprecated blocks)
 * Type any block name to find blocks from deactivated plugins, or use a wildcard such as `my-plugin/*` to find every block from one plugin
-* Search Posts, Patterns, Templates, and Template parts at once, or filter to just the sources you need
+* Search Posts, Patterns, Templates, Template parts, Navigation menus, and Widgets at once, or filter to just the sources you need
 * Filter by post type and post status — include drafts, pending, scheduled, and private content alongside published
 * Optionally include blocks shown through synced patterns, template parts, and navigation menus
 
@@ -85,7 +85,8 @@ Turn on "Include synced patterns, template parts and menus" to also find posts a
 
 * **Posts** — all public post types that support the block editor
 * **Patterns** — user-saved synced patterns plus any registered by your theme or plugins
-* **Templates** and **Template parts** — Site Editor content; only available on block themes, to users who can edit the theme
+* **Templates**, **Template parts**, and **Navigation menus** — Site Editor content; only available on block themes, to users who can edit the theme
+* **Widgets** — block widgets in your widget areas; only available on classic themes, to users who can edit the theme
 
 By default the widget searches published posts. Remove or change the Source and Status filters to search more.
 
@@ -103,7 +104,7 @@ Yes. Any public post type that supports the block editor is automatically includ
 
 = Does it work with classic themes? =
 
-Partially. Post, pattern, and custom post type searches work on any theme. Template and template part search requires a block theme because those content types only exist in the Site Editor.
+Yes. Post, pattern, and custom post type searches work on any theme, and classic themes can also search block widgets. Template, template part, and navigation menu search requires a block theme because those only exist in the Site Editor.
 
 = How do I uninstall? =
 

@@ -378,4 +378,23 @@ class Test_REST_Usage_Controller extends WP_UnitTestCase {
 			$with[0]['instances'][0]['parent_chain'][0]['title']
 		);
 	}
+
+	/**
+	 * Navigation menus are searchable by theme editors and dropped for contributors.
+	 */
+	public function test_navigation_source_requires_theme_caps() {
+		self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_navigation',
+				'post_title'   => 'Main menu',
+				'post_content' => '<!-- wp:' . self::TARGET . ' /-->',
+			)
+		);
+
+		$admin = $this->get_as( 'administrator', array( 'sources' => array( 'navigation' ) ) )->get_data();
+		$this->assertSame( array( 'Main menu' ), wp_list_pluck( $admin, 'title' ) );
+
+		$contributor = $this->get_as( 'contributor', array( 'sources' => array( 'navigation', 'widgets' ) ) )->get_data();
+		$this->assertSame( array(), $contributor );
+	}
 }
