@@ -94,6 +94,10 @@ export interface SearchOptions {
 	 * Attribute values to match, e.g. from the editor's active block variation.
 	 */
 	attributes: Record<string, string | number | boolean>;
+	/**
+	 * Human-readable name for `attributes`, e.g. the variation title "YouTube".
+	 */
+	attributesLabel: string;
 }
 
 export const DEFAULT_SEARCH_OPTIONS: SearchOptions = {
@@ -101,4 +105,5 @@ export const DEFAULT_SEARCH_OPTIONS: SearchOptions = {
 	variation: '',
 	style: '',
 	attributes: {},
+	attributesLabel: '',
 };

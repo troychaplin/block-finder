@@ -1,0 +1,47 @@
+@import '@wordpress/dataviews/build-style/style.css';
+
+.block-finder {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.block-finder-match {
+	display: grid;
+	gap: 12px;
+	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.block-finder-intro,
+.block-finder-empty {
+	color: #646970;
+	margin: 0;
+}
+
+.block-finder-title {
+	font-weight: 500;
+}
+
+.block-finder-locations {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 12px;
+	color: #50575e;
+
+	li {
+		margin: 0;
+	}
+}
+
+.block-finder-locations__more {
+	color: #757575;
+}
+
+.block-finder-attribute-match {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 0;
+}

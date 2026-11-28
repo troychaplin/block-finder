@@ -75,6 +75,7 @@ function Locations({ item }: { item: UsageItem }) {
 interface UsageViewProps {
 	block: string;
 	options: SearchOptions;
+	openLinksInNewTab?: boolean;
 	blockLabel: string;
 	settings: Settings;
 	items: UsageItem[];
@@ -88,6 +89,7 @@ interface UsageViewProps {
 export default function UsageView({
 	block,
 	options,
+	openLinksInNewTab = false,
 	blockLabel,
 	settings,
 	items,
@@ -112,7 +114,13 @@ export default function UsageView({
 				// Title matching goes through the search box (the `search` query arg).
 				filterBy: false,
 				render: ({ item }) => (
-					<a href={item.edit_link} className="block-finder-title">
+					<a
+						href={item.edit_link}
+						className="block-finder-title"
+						{...(openLinksInNewTab
+							? { target: '_blank', rel: 'noopener noreferrer' }
+							: {})}
+					>
 						{item.title || __('(no title)', 'block-finder')}
 					</a>
 				),
@@ -188,7 +196,7 @@ export default function UsageView({
 				render: ({ item }) => <Locations item={item} />,
 			},
 		],
-		[sourceLabels, settings.postTypes, settings.statuses]
+		[sourceLabels, settings.postTypes, settings.statuses, openLinksInNewTab]
 	);
 
 	const actions = useMemo<Action<UsageItem>[]>(
@@ -199,7 +207,11 @@ export default function UsageView({
 				icon: pencil,
 				isPrimary: true,
 				callback: ([item]) => {
-					window.location.href = item.edit_link;
+					if (openLinksInNewTab) {
+						window.open(item.edit_link, '_blank', 'noopener');
+					} else {
+						window.location.href = item.edit_link;
+					}
 				},
 			},
 			{
@@ -212,7 +224,7 @@ export default function UsageView({
 				},
 			},
 		],
-		[]
+		[openLinksInNewTab]
 	);
 
 	async function exportCsv() {

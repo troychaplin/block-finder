@@ -5,6 +5,8 @@ module.exports = {
 	...defaultConfig,
 	entry: {
 		'block-finder': [path.resolve(__dirname, 'src/dashboard/index.tsx')],
+		'block-finder-editor': [path.resolve(__dirname, 'src/editor/index.tsx')],
+		'block-finder-commands': [path.resolve(__dirname, 'src/commands/index.ts')],
 	},
 	output: {
 		path: path.resolve(__dirname, 'build'),

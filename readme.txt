@@ -41,6 +41,12 @@ No more manually opening posts one by one hoping to find the right block. Block 
 * Each result shows where the block sits, such as "Group › Columns › Column"
 * Filter results by title, or show only content where the block is nested
 
+**Find blocks from the editor:**
+
+* Select any block and choose "Find other uses of this block" from its More menu, or use the command palette
+* Selecting a variation, such as a YouTube embed, finds other YouTube embeds rather than every embed
+* Results open in place, and links open in a new tab so you keep your spot
+
 **Act on results quickly:**
 
 * Edit and View actions open any result straight in the block editor or Site Editor
@@ -74,7 +80,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 
 = How do I search for a block? =
 
-Open the WordPress dashboard and find the Block Finder widget. Start typing the name of a block and pick it from the list; results appear straight away. Use the filter button to choose sources, post types, and statuses, and the search box to filter results by title.
+From the editor, select a block and choose "Find other uses of this block" from its More menu. From anywhere in wp-admin, open the command palette and run "Find block usage". Or open the WordPress dashboard and find the Block Finder widget. Start typing the name of a block and pick it from the list; results appear straight away. Use the filter button to choose sources, post types, and statuses, and the search box to filter results by title.
 
 = Can I find blocks from a plugin I've deactivated? =
 
@@ -86,7 +92,7 @@ Turn on "Include synced patterns, template parts and menus" to also find posts a
 
 = Can I find a specific kind of block, like outline buttons or YouTube embeds? =
 
-Yes. When the block you pick has styles or server-registered variations, Style and Variation menus appear. Many core variations, such as embed providers, only exist in the editor; for those, use the REST API (`attributes[providerNameSlug]=youtube`) or WP-CLI (`--attr=providerNameSlug=youtube`).
+Yes. When the block you pick has styles or server-registered variations, Style and Variation menus appear. Many core variations, such as embed providers, only exist in the editor: select one in the editor and choose "Find other uses of this block" to search for that variation. You can also use the REST API (`attributes[providerNameSlug]=youtube`) or WP-CLI (`--attr=providerNameSlug=youtube`).
 
 = Which sources can I search? =
 

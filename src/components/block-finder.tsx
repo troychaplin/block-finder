@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from '@wordpress/element';
-import { Notice, SelectControl, Spinner, ToggleControl } from '@wordpress/components';
+import { Button, Notice, SelectControl, Spinner, ToggleControl } from '@wordpress/components';
 import { speak } from '@wordpress/a11y';
 import type { View } from '@wordpress/dataviews/wp';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -18,20 +18,38 @@ interface BlockFinderProps {
 	 * Block to search for on mount, e.g. when opened from the editor.
 	 */
 	initialBlock?: string | null;
+	/**
+	 * Search options to start with, e.g. the attributes of the editor block's active variation.
+	 */
+	initialOptions?: Partial<SearchOptions>;
+	/**
+	 * Open edit and view links in a new tab (used in the editor, so the user keeps their place).
+	 */
+	openLinksInNewTab?: boolean;
 }
 
 /**
  * Block picker plus results. Self-contained so other hosts (an editor modal, a
  * future Gutenberg dashboard widget) can render it with the same settings.
  *
- * @param props              Component props.
- * @param props.settings     Widget settings from Dashboard::get_settings().
- * @param props.initialBlock Block to search for on mount.
+ * @param props                   Component props.
+ * @param props.settings          Widget settings from Dashboard::get_settings().
+ * @param props.initialBlock      Block to search for on mount.
+ * @param props.initialOptions    Search options to start with.
+ * @param props.openLinksInNewTab Open edit and view links in a new tab.
  */
-export default function BlockFinder({ settings, initialBlock = null }: BlockFinderProps) {
+export default function BlockFinder({
+	settings,
+	initialBlock = null,
+	initialOptions = {},
+	openLinksInNewTab = false,
+}: BlockFinderProps) {
 	const [block, setBlock] = useState<string | null>(initialBlock);
 	const [view, setView] = useState<View>(DEFAULT_VIEW);
-	const [options, setOptions] = useState<SearchOptions>(DEFAULT_SEARCH_OPTIONS);
+	const [options, setOptions] = useState<SearchOptions>({
+		...DEFAULT_SEARCH_OPTIONS,
+		...initialOptions,
+	});
 	const blockFilters = block ? settings.blockFilters?.[block] : undefined;
 
 	/**
@@ -116,7 +134,12 @@ export default function BlockFinder({ settings, initialBlock = null }: BlockFind
 				onChange={next => {
 					setBlock(next);
 					// Variations, styles and attributes belong to the previous block.
-					updateOptions({ variation: '', style: '', attributes: {} });
+					updateOptions({
+						variation: '',
+						style: '',
+						attributes: {},
+						attributesLabel: '',
+					});
 				}}
 			/>
 
@@ -152,6 +175,27 @@ export default function BlockFinder({ settings, initialBlock = null }: BlockFind
 					</div>
 				)}
 
+			{Object.keys(options.attributes).length > 0 && (
+				<p className="block-finder-attribute-match">
+					<span>
+						{sprintf(
+							/* translators: %s: description of the matched variation, e.g. "YouTube" */
+							__('Only uses matching: %s', 'block-finder'),
+							options.attributesLabel ||
+								Object.entries(options.attributes)
+									.map(([key, value]) => `${key} = ${String(value)}`)
+									.join(', ')
+						)}
+					</span>
+					<Button
+						variant="link"
+						onClick={() => updateOptions({ attributes: {}, attributesLabel: '' })}
+					>
+						{__('Match every variation', 'block-finder')}
+					</Button>
+				</p>
+			)}
+
 			<ToggleControl
 				__nextHasNoMarginBottom
 				label={__('Include synced patterns, template parts and menus', 'block-finder')}
@@ -174,6 +218,7 @@ export default function BlockFinder({ settings, initialBlock = null }: BlockFind
 					<UsageView
 						block={block}
 						options={options}
+						openLinksInNewTab={openLinksInNewTab}
 						blockLabel={blockLabel}
 						settings={settings}
 						items={items}
