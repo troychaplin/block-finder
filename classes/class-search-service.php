@@ -54,6 +54,29 @@ class Search_Service {
 	const CACHE_VERSION = 2;
 
 	/**
+	 * Posts whose content is loaded per query. Candidate IDs are fetched first, then
+	 * content in chunks of this size, so memory stays bounded on large sites.
+	 *
+	 * @var int
+	 */
+	const QUERY_CHUNK_SIZE = 200;
+
+	/**
+	 * Above this many matching pattern slugs, the SQL prefilter falls back to matching
+	 * any pattern reference rather than one LIKE clause per slug.
+	 *
+	 * @var int
+	 */
+	const MAX_PATTERN_NEEDLES = 50;
+
+	/**
+	 * Per-request memo of registered pattern slugs that contain a block, keyed by block name and registry signature.
+	 *
+	 * @var array<string, string[]>
+	 */
+	private $patterns_containing = array();
+
+	/**
 	 * Register the cache-invalidation hooks. Call once at bootstrap.
 	 */
 	public function init() {
@@ -171,53 +194,10 @@ class Search_Service {
 	 * @return array
 	 */
 	private function search_posts( $block, $post_type, $post_status ) {
-		global $wpdb;
+		$post_types = 'all' === $post_type ? Post_Types::get_editor_post_type_names() : array( $post_type );
+		$results    = array();
 
-		if ( empty( $post_status ) ) {
-			return array();
-		}
-
-		$block_name     = str_replace( 'core/', '', $block );
-		$direct_needle  = '%<!-- wp:' . $wpdb->esc_like( $block_name ) . '%';
-		$pattern_needle = '%<!-- wp:pattern%';
-
-		if ( 'all' === $post_type ) {
-			$candidate_post_types = Post_Types::get_editor_post_type_names();
-		} else {
-			$candidate_post_types = array( $post_type );
-		}
-
-		if ( empty( $candidate_post_types ) ) {
-			return array();
-		}
-
-		$type_placeholders   = implode( ', ', array_fill( 0, count( $candidate_post_types ), '%s' ) );
-		$status_placeholders = implode( ', ', array_fill( 0, count( $post_status ), '%s' ) );
-
-		// Match the target block name OR any wp:pattern reference (which we then resolve
-		// against the patterns registry in `traverse_blocks`). Filtering out non-matches
-		// happens after parsing.
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
-		$query = $wpdb->prepare(
-			"SELECT ID, post_title, post_content, post_status, post_type
-			FROM {$wpdb->posts}
-			WHERE post_type IN ($type_placeholders)
-			AND post_status IN ($status_placeholders)
-			AND ( post_content LIKE %s OR post_content LIKE %s )
-			ORDER BY post_title ASC",
-			array_merge( $candidate_post_types, $post_status, array( $direct_needle, $pattern_needle ) )
-		);
-
-		$posts = $wpdb->get_results( $query ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
-
-		if ( empty( $posts ) ) {
-			return array();
-		}
-
-		$results = array();
-
-		foreach ( $posts as $post ) {
+		foreach ( $this->query_candidate_posts( $post_types, $post_status, $block ) as $post ) {
 			$instances = $this->find_block_instances( $post->post_content, $block );
 			if ( empty( $instances ) ) {
 				continue;
@@ -236,6 +216,186 @@ class Search_Service {
 		}
 
 		return $results;
+	}
+
+	/**
+	 * Yield posts whose content may contain the block, ordered by title.
+	 *
+	 * Matching IDs are fetched first, then content in chunks of QUERY_CHUNK_SIZE. The
+	 * LIKE prefilter can over-match (e.g. `wp:group` also matches `wp:group-x`); callers
+	 * confirm each candidate by parsing it.
+	 *
+	 * @param string[] $post_types  Post types to search.
+	 * @param string[] $post_status Statuses to include.
+	 * @param string   $block       Block name.
+	 * @return \Generator<object> Rows with ID, post_title, post_content, post_status, post_type.
+	 */
+	private function query_candidate_posts( $post_types, $post_status, $block ) {
+		global $wpdb;
+
+		if ( empty( $post_types ) || empty( $post_status ) ) {
+			return;
+		}
+
+		$needles             = $this->get_content_needles( $block );
+		$type_placeholders   = implode( ', ', array_fill( 0, count( $post_types ), '%s' ) );
+		$status_placeholders = implode( ', ', array_fill( 0, count( $post_status ), '%s' ) );
+		$like_clauses        = implode( ' OR ', array_fill( 0, count( $needles ), 'post_content LIKE %s' ) );
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.NotPrepared -- Placeholder lists are built from array_fill() above.
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT ID FROM {$wpdb->posts}
+				WHERE post_type IN ($type_placeholders)
+				AND post_status IN ($status_placeholders)
+				AND ( $like_clauses )
+				ORDER BY post_title ASC, ID ASC",
+				array_merge( $post_types, $post_status, $needles )
+			)
+		);
+
+		foreach ( array_chunk( $ids, self::QUERY_CHUNK_SIZE ) as $chunk ) {
+			$id_placeholders = implode( ', ', array_fill( 0, count( $chunk ), '%d' ) );
+			$rows            = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT ID, post_title, post_content, post_status, post_type
+					FROM {$wpdb->posts}
+					WHERE ID IN ($id_placeholders)",
+					$chunk
+				),
+				OBJECT_K
+			);
+
+			// Re-apply the title ordering from the ID query.
+			foreach ( $chunk as $id ) {
+				if ( isset( $rows[ $id ] ) ) {
+					yield $rows[ $id ];
+				}
+			}
+		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.NotPrepared -- Placeholder lists are built from array_fill() above.
+	}
+
+	/**
+	 * LIKE needles for the SQL prefilter.
+	 *
+	 * Matches the block's serialized comment (core blocks are serialized without the
+	 * `core/` prefix, but the parser also accepts the explicit form), plus references to
+	 * the registered patterns that contain the block. Pattern attributes are serialized
+	 * with unescaped slashes by both the JS and PHP serializers.
+	 *
+	 * @param string $block Block name.
+	 * @return string[]
+	 */
+	private function get_content_needles( $block ) {
+		global $wpdb;
+
+		$needles = array( '%<!-- wp:' . $wpdb->esc_like( $block ) . '%' );
+
+		if ( str_starts_with( $block, 'core/' ) ) {
+			$needles[] = '%<!-- wp:' . $wpdb->esc_like( substr( $block, strlen( 'core/' ) ) ) . '%';
+		}
+
+		$slugs = $this->get_patterns_containing( $block );
+
+		if ( count( $slugs ) > self::MAX_PATTERN_NEEDLES ) {
+			$needles[] = '%<!-- wp:pattern%';
+		} else {
+			foreach ( $slugs as $slug ) {
+				$needles[] = '%<!-- wp:pattern%' . $wpdb->esc_like( '"' . $slug . '"' ) . '%';
+			}
+		}
+
+		return $needles;
+	}
+
+	/**
+	 * Slugs of registered patterns that contain the block, directly or through nested
+	 * `core/pattern` references.
+	 *
+	 * @param string $block Block name.
+	 * @return string[]
+	 */
+	private function get_patterns_containing( $block ) {
+		// Keyed on the registry signature so patterns registered later in the request are seen.
+		$memo_key = $block . '|' . $this->get_registry_signature();
+		if ( isset( $this->patterns_containing[ $memo_key ] ) ) {
+			return $this->patterns_containing[ $memo_key ];
+		}
+
+		$memo  = array();
+		$slugs = array();
+
+		foreach ( WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $entry ) {
+			if ( ! empty( $entry['name'] ) && $this->pattern_contains( $entry['name'], $block, $memo, array() ) ) {
+				$slugs[] = $entry['name'];
+			}
+		}
+
+		$this->patterns_containing[ $memo_key ] = $slugs;
+
+		return $slugs;
+	}
+
+	/**
+	 * Whether a registered pattern contains the block.
+	 *
+	 * @param string              $slug     Pattern slug.
+	 * @param string              $block    Block name.
+	 * @param array<string, bool> $memo     Results so far, by slug (by reference).
+	 * @param array<string, bool> $visiting Slugs on the current reference path, for cycle protection.
+	 * @return bool
+	 */
+	private function pattern_contains( $slug, $block, &$memo, $visiting ) {
+		if ( isset( $memo[ $slug ] ) ) {
+			return $memo[ $slug ];
+		}
+		if ( isset( $visiting[ $slug ] ) ) {
+			return false;
+		}
+
+		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( $slug );
+		if ( empty( $pattern['content'] ) ) {
+			$memo[ $slug ] = false;
+			return false;
+		}
+
+		$visiting[ $slug ] = true;
+		$memo[ $slug ]     = $this->blocks_contain( parse_blocks( $pattern['content'] ), $block, $memo, $visiting );
+
+		return $memo[ $slug ];
+	}
+
+	/**
+	 * Whether parsed blocks contain the block, following `core/pattern` references.
+	 *
+	 * @param array               $blocks   Parsed blocks.
+	 * @param string              $block    Block name.
+	 * @param array<string, bool> $memo     Pattern results so far (by reference).
+	 * @param array<string, bool> $visiting Pattern slugs on the current path.
+	 * @return bool
+	 */
+	private function blocks_contain( $blocks, $block, &$memo, $visiting ) {
+		foreach ( $blocks as $parsed ) {
+			if ( empty( $parsed['blockName'] ) ) {
+				continue;
+			}
+			if ( $parsed['blockName'] === $block ) {
+				return true;
+			}
+			if (
+				'core/pattern' === $parsed['blockName']
+				&& ! empty( $parsed['attrs']['slug'] )
+				&& $this->pattern_contains( $parsed['attrs']['slug'], $block, $memo, $visiting )
+			) {
+				return true;
+			}
+			if ( ! empty( $parsed['innerBlocks'] ) && $this->blocks_contain( $parsed['innerBlocks'], $block, $memo, $visiting ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -266,39 +426,9 @@ class Search_Service {
 	 * @return array
 	 */
 	private function search_synced_patterns( $block, $post_status ) {
-		global $wpdb;
-
-		if ( empty( $post_status ) ) {
-			return array();
-		}
-
-		$block_name     = str_replace( 'core/', '', $block );
-		$direct_needle  = '%<!-- wp:' . $wpdb->esc_like( $block_name ) . '%';
-		$pattern_needle = '%<!-- wp:pattern%';
-
-		$status_placeholders = implode( ', ', array_fill( 0, count( $post_status ), '%s' ) );
-
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
-		$query = $wpdb->prepare(
-			"SELECT ID, post_title, post_content, post_status
-			FROM {$wpdb->posts}
-			WHERE post_type = %s
-			AND post_status IN ($status_placeholders)
-			AND ( post_content LIKE %s OR post_content LIKE %s )
-			ORDER BY post_title ASC",
-			array_merge( array( 'wp_block' ), $post_status, array( $direct_needle, $pattern_needle ) )
-		);
-
-		$posts = $wpdb->get_results( $query ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
-
-		if ( empty( $posts ) ) {
-			return array();
-		}
-
 		$results = array();
 
-		foreach ( $posts as $post ) {
+		foreach ( $this->query_candidate_posts( array( 'wp_block' ), $post_status, $block ) as $post ) {
 			$instances = $this->find_block_instances( $post->post_content, $block );
 			if ( empty( $instances ) ) {
 				continue;

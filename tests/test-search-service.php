@@ -49,10 +49,35 @@ class Test_Search_Service extends WP_UnitTestCase {
 	 * Tear down.
 	 */
 	public function tear_down() {
-		if ( WP_Block_Patterns_Registry::get_instance()->is_registered( self::PATTERN ) ) {
-			unregister_block_pattern( self::PATTERN );
+		$registry = WP_Block_Patterns_Registry::get_instance();
+		foreach ( array( self::PATTERN, self::PATTERN . '-outer', self::PATTERN . '-loop' ) as $slug ) {
+			if ( $registry->is_registered( $slug ) ) {
+				unregister_block_pattern( $slug );
+			}
 		}
 		parent::tear_down();
+	}
+
+	/**
+	 * Capture the SQL of the candidate ID query run during a search.
+	 *
+	 * @param callable $search Runs the search.
+	 * @return string
+	 */
+	private function capture_candidate_query( $search ) {
+		$captured = '';
+		$listener = static function ( $sql ) use ( &$captured ) {
+			if ( '' === $captured && str_contains( $sql, 'SELECT ID FROM' ) ) {
+				$captured = $sql;
+			}
+			return $sql;
+		};
+
+		add_filter( 'query', $listener );
+		$search();
+		remove_filter( 'query', $listener );
+
+		return $captured;
 	}
 
 	/**
@@ -322,5 +347,135 @@ class Test_Search_Service extends WP_UnitTestCase {
 		$before = (int) get_option( Search_Service::GENERATION_OPTION, 0 );
 		$this->service->invalidate_all_cache();
 		$this->assertSame( $before + 1, (int) get_option( Search_Service::GENERATION_OPTION, 0 ) );
+	}
+
+	/**
+	 * Core blocks written with the explicit `core/` prefix are found.
+	 *
+	 * Saving through kses normalizes `wp:core/quote` to `wp:quote`, but content saved by
+	 * users with unfiltered_html (or imported) keeps the explicit form, so the fixture is
+	 * written to the database directly.
+	 */
+	public function test_finds_core_blocks_with_explicit_namespace() {
+		global $wpdb;
+
+		$post_id = self::factory()->post->create();
+		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->posts,
+			array( 'post_content' => '<!-- wp:core/quote --><blockquote class="wp-block-quote"></blockquote><!-- /wp:core/quote -->' ),
+			array( 'ID' => $post_id )
+		);
+		clean_post_cache( $post_id );
+
+		$results = $this->service->search( 'core/quote', 'all', array( 'publish' ) );
+
+		$this->assertNotNull( $this->find_row( $results, $post_id ) );
+	}
+
+	/**
+	 * A namespace that merely contains "core/" is not mangled into another block name.
+	 */
+	public function test_finds_blocks_whose_namespace_contains_core() {
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:acme-core/widget /-->' )
+		);
+
+		$results = $this->service->search( 'acme-core/widget', 'all', array( 'publish' ) );
+
+		$this->assertNotNull( $this->find_row( $results, $post_id ) );
+	}
+
+	/**
+	 * Patterns that reference other patterns are followed when deciding which posts to load.
+	 */
+	public function test_follows_nested_pattern_references() {
+		register_block_pattern(
+			self::PATTERN,
+			array(
+				'title'   => 'Inner',
+				'content' => $this->target_markup(),
+			)
+		);
+		register_block_pattern(
+			self::PATTERN . '-outer',
+			array(
+				'title'   => 'Outer',
+				'content' => '<!-- wp:pattern {"slug":"' . self::PATTERN . '"} /-->',
+			)
+		);
+
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:pattern {"slug":"' . self::PATTERN . '-outer"} /-->' )
+		);
+
+		$row = $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $post_id );
+
+		$this->assertNotNull( $row );
+		$this->assertSame( array( 'core/pattern', 'core/pattern' ), $row['block_instances'][0]['parent_chain'] );
+	}
+
+	/**
+	 * Self-referencing patterns don't hang the search.
+	 */
+	public function test_pattern_reference_cycles_terminate() {
+		register_block_pattern(
+			self::PATTERN . '-loop',
+			array(
+				'title'   => 'Loop',
+				'content' => '<!-- wp:pattern {"slug":"' . self::PATTERN . '-loop"} /-->',
+			)
+		);
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => '<!-- wp:pattern {"slug":"' . self::PATTERN . '-loop"} /-->' )
+		);
+
+		$this->assertNull( $this->find_row( $this->service->search( self::TARGET, 'all', array( 'publish' ) ), $post_id ) );
+	}
+
+	/**
+	 * Posts that only reference unrelated patterns aren't loaded at all.
+	 */
+	public function test_prefilter_only_matches_patterns_that_contain_the_block() {
+		$sql = $this->capture_candidate_query(
+			fn() => $this->service->search( self::TARGET, 'all', array( 'publish' ) )
+		);
+		$this->assertNotSame( '', $sql );
+		$this->assertStringNotContainsString( 'wp:pattern', $sql, 'No registered pattern contains the block, so no pattern needle is needed.' );
+
+		register_block_pattern(
+			self::PATTERN,
+			array(
+				'title'   => 'Contains target',
+				'content' => $this->target_markup(),
+			)
+		);
+
+		$sql = $this->capture_candidate_query(
+			fn() => $this->service->search( self::TARGET, 'all', array( 'publish' ) )
+		);
+		$this->assertStringContainsString( self::PATTERN, $sql );
+	}
+
+	/**
+	 * Results spanning several content chunks are all returned, in title order.
+	 */
+	public function test_returns_all_results_across_chunks_in_title_order() {
+		$count = Search_Service::QUERY_CHUNK_SIZE + 5;
+		for ( $i = $count; $i > 0; $i-- ) {
+			self::factory()->post->create(
+				array(
+					'post_title'   => sprintf( 'Chunk %04d', $i ),
+					'post_content' => $this->target_markup(),
+				)
+			);
+		}
+
+		$results = $this->service->search( self::TARGET, 'all', array( 'publish' ) );
+		$titles  = wp_list_pluck( $results, 'title' );
+		$sorted  = $titles;
+		sort( $sorted );
+
+		$this->assertCount( $count, $results );
+		$this->assertSame( $sorted, $titles );
 	}
 }

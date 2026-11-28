@@ -20,10 +20,13 @@ Prefix the change with one of these keywords:
 
 -   Search results no longer go stale on sites with a persistent object cache (Redis, Memcached). Cached searches are now keyed on a cache generation that is bumped on content changes, instead of deleting transient rows from `wp_options`
 -   Activating, deactivating or updating plugins, and switching themes, now refreshes cached results right away (previously up to an hour stale)
+-   Blocks whose namespace contains `core/` (e.g. `acme-core/widget`) are now found; the search previously stripped `core/` from anywhere in the name
+-   Core blocks saved with the explicit namespace (`<!-- wp:core/quote -->`) are now found
 
 ### Changed
 
 -   Cache invalidation no longer runs `DELETE … LIKE` queries against `wp_options` on every post save
+-   Post searches only load posts that reference patterns containing the searched block, instead of every post that uses any pattern, and load post content in batches of 200 to keep memory bounded on large sites
 
 ## [1.2.0]
 
