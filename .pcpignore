@@ -1,0 +1,16 @@
+# Editor files
+.claude/
+.gitignore
+.pcpignore
+
+# OS files
+.DS_Store
+assets/.DS_Store
+
+# Build sources and tooling (the shipped plugin uses build/)
+src/
+package.json
+package-lock.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+webpack.config.js
