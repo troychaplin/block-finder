@@ -1,5 +1,5 @@
 import type { View } from '@wordpress/dataviews/wp';
-import type { SearchOptions, Settings, UsageQuery } from './types';
+import type { SearchCriteria, Settings, UsageQuery } from './types';
 import { DEFAULT_SEARCH_OPTIONS } from './types';
 
 /**
@@ -14,60 +14,82 @@ const SOURCE_TO_REQUEST: Record<string, string> = {
 	widget: 'widgets',
 };
 
-// List suits the narrow dashboard column; table stays available for wide screens.
+/**
+ * Table layout: compact rows, everything left-aligned. Column spacing is in style.scss.
+ */
+export const TABLE_LAYOUT = {
+	density: 'compact' as const,
+	styles: {
+		count: { align: 'start' as const },
+	},
+};
+
+// Results only: the search form owns what is searched, the view owns sorting and paging.
 export const DEFAULT_VIEW: View = {
-	type: 'list',
-	search: '',
+	type: 'table',
 	page: 1,
 	perPage: 10,
 	sort: { field: 'title', direction: 'asc' },
 	titleField: 'title',
-	fields: ['source', 'status', 'count', 'nested', 'location'],
-	filters: [
-		{ field: 'source', operator: 'isAny', value: ['post'] },
-		{ field: 'status', operator: 'isAny', value: ['publish'] },
-	],
-	layout: {},
+	fields: ['source', 'status', 'count', 'nested'],
+	filters: [],
+	layout: TABLE_LAYOUT,
 };
 
 /**
- * Translate a DataViews view into v2 query args.
+ * Form values for a fresh search: posts, published only, like 1.x.
  *
- * An empty or removed source / status filter means "any".
- *
- * @param block    Block being searched.
- * @param view     Current view.
  * @param settings Widget settings.
- * @param options  Search options outside the view (references, variation, style, attributes).
- * @return Query args.
+ * @param block    Block to search for.
+ * @return Criteria.
  */
-export function viewToQuery(
-	block: string,
-	view: View,
+export function getDefaultCriteria(
 	settings: Settings,
-	options: SearchOptions = DEFAULT_SEARCH_OPTIONS
-): UsageQuery {
-	const filter = (field: string) =>
-		(view.filters ?? []).find(f => f.field === field && f.value !== undefined);
-
-	const sourceValues: string[] = filter('source')?.value?.length
-		? filter('source')!.value
-		: settings.sources.map(source => source.value);
-	const statusValues: string[] = filter('status')?.value?.length
-		? filter('status')!.value
-		: settings.statuses.map(status => status.value);
-
+	block: string | null = null
+): SearchCriteria {
 	return {
 		block,
-		sources: sourceValues.map(value => SOURCE_TO_REQUEST[value]).filter(Boolean),
-		post_type: filter('post_type')?.value || 'all',
-		post_status: statusValues,
-		nested: filter('nested')?.value === 'yes',
+		sources: settings.sources.some(source => source.value === 'post') ? ['post'] : [],
+		postType: 'all',
+		statuses: ['publish'],
+		options: { ...DEFAULT_SEARCH_OPTIONS },
+	};
+}
+
+/**
+ * Whether posts or synced patterns are searched, i.e. whether statuses apply.
+ *
+ * @param sources Selected source values.
+ * @return Whether post statuses apply.
+ */
+export function statusesApply(sources: string[]): boolean {
+	return sources.includes('post') || sources.includes('pattern');
+}
+
+/**
+ * Translate submitted form values plus the results view into v2 query args.
+ *
+ * @param criteria Submitted search form values (with a block).
+ * @param view     Current results view (sorting and paging).
+ * @return Query args.
+ */
+export function criteriaToQuery(
+	criteria: SearchCriteria & { block: string },
+	view: View
+): UsageQuery {
+	const { options } = criteria;
+
+	return {
+		block: criteria.block,
+		sources: criteria.sources.map(value => SOURCE_TO_REQUEST[value]).filter(Boolean),
+		post_type: criteria.sources.includes('post') ? criteria.postType || 'all' : 'all',
+		post_status: criteria.statuses,
+		nested: false,
 		follow_references: options.followReferences,
 		variation: options.variation || undefined,
 		style: options.style || undefined,
 		attributes: Object.keys(options.attributes).length ? options.attributes : undefined,
-		search: view.search ?? '',
+		search: '',
 		orderby: view.sort?.field === 'count' ? 'count' : 'title',
 		order: view.sort?.direction === 'desc' ? 'desc' : 'asc',
 		page: view.page ?? 1,

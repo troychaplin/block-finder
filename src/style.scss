@@ -6,6 +6,39 @@
 	gap: 16px;
 }
 
+.block-finder-form {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.block-finder-fieldset {
+	border: 1px solid #c3c4c7;
+	border-radius: 2px;
+	margin: 0;
+	min-width: 0;
+	padding: 8px 12px 12px;
+
+	legend {
+		color: #1e1e1e;
+		font-size: 13px;
+		font-weight: 500;
+		padding: 0 4px;
+	}
+}
+
+.block-finder-checkboxes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+}
+
+.block-finder-indirect {
+	border-top: 1px solid #f0f0f1;
+	margin-top: 12px;
+	padding-top: 12px;
+}
+
 .block-finder-match {
 	display: grid;
 	gap: 12px;
@@ -44,4 +77,67 @@
 	flex-wrap: wrap;
 	gap: 8px;
 	margin: 0;
+}
+
+.block-finder-results-header {
+	align-items: center;
+	display: flex;
+	gap: 8px;
+	justify-content: space-between;
+}
+
+.block-finder-results-count {
+	color: #1e1e1e;
+	font-weight: 500;
+	margin: 0;
+}
+
+.block-finder-results-tools {
+	display: flex;
+	flex-shrink: 0;
+	gap: 4px;
+}
+
+// Table: short columns shrink to their content; the title and location wrap.
+.block-finder-results .dataviews-view-table {
+
+	.dataviews-view-table__cell-content-wrapper {
+		min-width: 0;
+	}
+
+	th,
+	td {
+		white-space: nowrap;
+	}
+
+	td {
+		vertical-align: top;
+	}
+
+	// A little more room between columns than DataViews' compact density gives.
+	td:not(:first-child) {
+		padding-inline-start: 20px;
+	}
+
+	// Header buttons have 8px of their own padding; keep header text in line with the cells.
+	&.has-compact-density thead th:has(.dataviews-view-table-header-button):not(:first-child) {
+		padding-inline-start: 12px;
+	}
+
+	// DataViews keeps titles on one line; let long titles wrap instead of widening the table.
+	.dataviews-view-table__primary-column-content {
+		min-width: 12ch;
+	}
+
+	.block-finder-locations {
+		max-width: 260px;
+		min-width: 200px;
+		white-space: normal;
+	}
+
+	.dataviews-title-field,
+	.dataviews-title-field a {
+		min-width: 0;
+		white-space: normal;
+	}
 }

@@ -81,10 +81,6 @@ class Dashboard {
 					'value' => 'part',
 					'label' => __( 'Template parts', 'block-finder' ),
 				);
-				$sources[] = array(
-					'value' => 'navigation',
-					'label' => __( 'Navigation menus', 'block-finder' ),
-				);
 			} elseif ( ! empty( $GLOBALS['wp_registered_sidebars'] ) ) {
 				$sources[] = array(
 					'value' => 'widget',

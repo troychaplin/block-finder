@@ -55,7 +55,7 @@ class Test_Dashboard extends WP_UnitTestCase {
 		$this->assertSame( array( 'post', 'pattern' ), array_slice( $sources, 0, 2 ) );
 		if ( wp_is_block_theme() ) {
 			$this->assertContains( 'template', $sources );
-			$this->assertContains( 'navigation', $sources );
+			$this->assertNotContains( 'navigation', $sources, 'Navigation menus are not offered in the widget.' );
 			$this->assertNotContains( 'widget', $sources, 'Block themes have no widget areas.' );
 		}
 

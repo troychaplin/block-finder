@@ -3,4 +3,5 @@
 // DataViews pads itself for full-page screens; the widget already has padding.
 #block_finder .block-finder .dataviews-wrapper {
 	margin-inline: -12px;
+    border-top: 1px solid #ccc;
 }

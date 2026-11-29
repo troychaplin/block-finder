@@ -1,16 +1,19 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from '@wordpress/element';
-import { Button, Notice, SelectControl, Spinner, ToggleControl } from '@wordpress/components';
+import type { FormEvent } from 'react';
+import { Button, CheckboxControl, Notice, SelectControl, Spinner } from '@wordpress/components';
 import { speak } from '@wordpress/a11y';
 import type { View } from '@wordpress/dataviews/wp';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import type { SearchOptions, Settings, UsageItem } from '../types';
+import type { SearchCriteria, SearchOptions, Settings, UsageItem } from '../types';
 import { DEFAULT_SEARCH_OPTIONS } from '../types';
 import { fetchUsage } from '../api';
 import BlockPicker from './block-picker';
-import { DEFAULT_VIEW, viewToQuery } from '../query';
+import { DEFAULT_VIEW, criteriaToQuery, getDefaultCriteria, statusesApply } from '../query';
 
 // DataViews is large; only download it once someone actually searches.
 const UsageView = lazy(() => import(/* webpackChunkName: "usage-view" */ './usage-view'));
+
+type SubmittedCriteria = SearchCriteria & { block: string };
 
 interface BlockFinderProps {
 	settings: Settings;
@@ -29,8 +32,25 @@ interface BlockFinderProps {
 }
 
 /**
- * Block picker plus results. Self-contained so other hosts (an editor modal, a
+ * Toggle a value in a list.
+ *
+ * @param list    Current values.
+ * @param value   Value to add or remove.
+ * @param checked Whether it should be in the list.
+ * @return New list.
+ */
+function toggle(list: string[], value: string, checked: boolean): string[] {
+	return checked
+		? [...list.filter(item => item !== value), value]
+		: list.filter(item => item !== value);
+}
+
+/**
+ * Search form plus results. Self-contained so other hosts (an editor modal, a
  * future Gutenberg dashboard widget) can render it with the same settings.
+ *
+ * Results only change when the form is submitted, so adjusting the form never
+ * throws away the results you are looking at.
  *
  * @param props                   Component props.
  * @param props.settings          Widget settings from Dashboard::get_settings().
@@ -44,38 +64,45 @@ export default function BlockFinder({
 	initialOptions = {},
 	openLinksInNewTab = false,
 }: BlockFinderProps) {
-	const [block, setBlock] = useState<string | null>(initialBlock);
+	const [initial] = useState<SearchCriteria>(() => ({
+		...getDefaultCriteria(settings, initialBlock),
+		options: { ...DEFAULT_SEARCH_OPTIONS, ...initialOptions },
+	}));
+	const [form, setForm] = useState<SearchCriteria>(initial);
+	// Opened with a block (editor): search straight away.
+	const [submitted, setSubmitted] = useState<SubmittedCriteria | null>(
+		initial.block ? (initial as SubmittedCriteria) : null
+	);
 	const [view, setView] = useState<View>(DEFAULT_VIEW);
-	const [options, setOptions] = useState<SearchOptions>({
-		...DEFAULT_SEARCH_OPTIONS,
-		...initialOptions,
-	});
-	const blockFilters = block ? settings.blockFilters?.[block] : undefined;
-
-	/**
-	 * Update search options and go back to the first page.
-	 *
-	 * @param changes Options to change.
-	 */
-	const updateOptions = (changes: Partial<SearchOptions>) => {
-		setOptions(current => ({ ...current, ...changes }));
-		setView(current => ({ ...current, page: 1 }));
-	};
 	const [items, setItems] = useState<UsageItem[]>([]);
 	const [total, setTotal] = useState(0);
 	const [totalPages, setTotalPages] = useState(0);
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
+	const blockFilters = form.block ? settings.blockFilters?.[form.block] : undefined;
+	const hasVariationFilters =
+		!!blockFilters && (blockFilters.variations.length > 0 || blockFilters.styles.length > 0);
+
+	const searchesPosts = form.sources.includes('post');
+	const showStatuses = statusesApply(form.sources);
+	const canSubmit =
+		!!form.block && form.sources.length > 0 && (!showStatuses || form.statuses.length > 0);
+
+	const updateForm = (changes: Partial<SearchCriteria>) =>
+		setForm(current => ({ ...current, ...changes }));
+	const updateOptions = (changes: Partial<SearchOptions>) =>
+		setForm(current => ({ ...current, options: { ...current.options, ...changes } }));
+
 	const blockLabel = useMemo(() => {
-		const option = settings.blocks.find(b => b.value === block);
+		const option = settings.blocks.find(b => b.value === submitted?.block);
 		// Strip the "(not in inserter)" suffix the picker adds.
-		return option ? option.label.replace(/\s+\(.*\)$/, '') : (block ?? '');
-	}, [block, settings.blocks]);
+		return option ? option.label.replace(/\s+\(.*\)$/, '') : (submitted?.block ?? '');
+	}, [submitted, settings.blocks]);
 
 	const query = useMemo(
-		() => (block ? viewToQuery(block, view, settings, options) : null),
-		[block, view, settings, options]
+		() => (submitted ? criteriaToQuery(submitted, view) : null),
+		[submitted, view]
 	);
 
 	useEffect(() => {
@@ -126,32 +153,47 @@ export default function BlockFinder({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [query]);
 
+	function handleSubmit(event: FormEvent) {
+		event.preventDefault();
+		if (!canSubmit || !form.block) {
+			return;
+		}
+		setSubmitted({ ...form, block: form.block });
+		setView(current => ({ ...current, page: 1 }));
+	}
+
 	return (
 		<div className="block-finder">
-			<BlockPicker
-				options={settings.blocks}
-				value={block}
-				onChange={next => {
-					setBlock(next);
-					// Variations, styles and attributes belong to the previous block.
-					updateOptions({
-						variation: '',
-						style: '',
-						attributes: {},
-						attributesLabel: '',
-					});
-				}}
-			/>
+			<form className="block-finder-form" onSubmit={handleSubmit}>
+				<BlockPicker
+					options={settings.blocks}
+					value={form.block}
+					onChange={block =>
+						// Variations, styles and attributes belong to the previous block.
+						setForm(current => ({
+							...current,
+							block,
+							options: {
+								...current.options,
+								variation: '',
+								style: '',
+								attributes: {},
+								attributesLabel: '',
+							},
+						}))
+					}
+				/>
 
-			{blockFilters &&
-				(blockFilters.variations.length > 0 || blockFilters.styles.length > 0) && (
+				{blockFilters && hasVariationFilters && (
 					<div className="block-finder-match">
 						{blockFilters.variations.length > 0 && (
 							<SelectControl
-								__next40pxDefaultSize
-								__nextHasNoMarginBottom
-								label={__('Variation', 'block-finder')}
-								value={options.variation}
+								label={__('Block variation', 'block-finder')}
+								help={__(
+									'Only find uses of this variation of the block.',
+									'block-finder'
+								)}
+								value={form.options.variation}
 								options={[
 									{ value: '', label: __('Any variation', 'block-finder') },
 									...blockFilters.variations,
@@ -161,10 +203,12 @@ export default function BlockFinder({
 						)}
 						{blockFilters.styles.length > 0 && (
 							<SelectControl
-								__next40pxDefaultSize
-								__nextHasNoMarginBottom
-								label={__('Style', 'block-finder')}
-								value={options.style}
+								label={__('Block style', 'block-finder')}
+								help={__(
+									"Only find uses with this style, as chosen in the block's Styles panel in the editor.",
+									'block-finder'
+								)}
+								value={form.options.style}
 								options={[
 									{ value: '', label: __('Any style', 'block-finder') },
 									...blockFilters.styles,
@@ -175,37 +219,100 @@ export default function BlockFinder({
 					</div>
 				)}
 
-			{Object.keys(options.attributes).length > 0 && (
-				<p className="block-finder-attribute-match">
-					<span>
-						{sprintf(
-							/* translators: %s: description of the matched variation, e.g. "YouTube" */
-							__('Only uses matching: %s', 'block-finder'),
-							options.attributesLabel ||
-								Object.entries(options.attributes)
-									.map(([key, value]) => `${key} = ${String(value)}`)
-									.join(', ')
-						)}
-					</span>
-					<Button
-						variant="link"
-						onClick={() => updateOptions({ attributes: {}, attributesLabel: '' })}
-					>
-						{__('Match every variation', 'block-finder')}
-					</Button>
-				</p>
-			)}
+				<fieldset className="block-finder-fieldset">
+					<legend>{__('Search in', 'block-finder')}</legend>
+					<div className="block-finder-checkboxes">
+						{settings.sources.map(source => (
+							<CheckboxControl
+								key={source.value}
+								label={source.label}
+								checked={form.sources.includes(source.value)}
+								onChange={checked =>
+									updateForm({
+										sources: toggle(form.sources, source.value, checked),
+									})
+								}
+							/>
+						))}
+					</div>
+					<div className="block-finder-indirect">
+						<CheckboxControl
+							label={__('Include indirect uses', 'block-finder')}
+							help={__(
+								'If the block is inside a synced pattern or template part, list the posts and templates that use it.',
+								'block-finder'
+							)}
+							checked={form.options.followReferences}
+							onChange={followReferences => updateOptions({ followReferences })}
+						/>
+					</div>
+				</fieldset>
 
-			<ToggleControl
-				__nextHasNoMarginBottom
-				label={__('Include synced patterns, template parts and menus', 'block-finder')}
-				help={__(
-					'Also find the block where content shows it through a synced pattern, template part or navigation menu.',
-					'block-finder'
+				{searchesPosts && (
+					<SelectControl
+						label={__('Post type', 'block-finder')}
+						value={form.postType}
+						options={[
+							{ value: 'all', label: __('All post types', 'block-finder') },
+							...settings.postTypes,
+						]}
+						onChange={postType => updateForm({ postType })}
+					/>
 				)}
-				checked={options.followReferences}
-				onChange={followReferences => updateOptions({ followReferences })}
-			/>
+
+				{showStatuses && (
+					<fieldset className="block-finder-fieldset">
+						<legend>{__('Post status', 'block-finder')}</legend>
+						<div className="block-finder-checkboxes">
+							{settings.statuses.map(status => (
+								<CheckboxControl
+									key={status.value}
+									label={status.label}
+									checked={form.statuses.includes(status.value)}
+									onChange={checked =>
+										updateForm({
+											statuses: toggle(form.statuses, status.value, checked),
+										})
+									}
+								/>
+							))}
+						</div>
+					</fieldset>
+				)}
+
+				{Object.keys(form.options.attributes).length > 0 && (
+					<p className="block-finder-attribute-match">
+						<span>
+							{sprintf(
+								/* translators: %s: description of the matched variation, e.g. "YouTube" */
+								__('Only uses matching: %s', 'block-finder'),
+								form.options.attributesLabel ||
+									Object.entries(form.options.attributes)
+										.map(([key, value]) => `${key} = ${String(value)}`)
+										.join(', ')
+							)}
+						</span>
+						<Button
+							variant="link"
+							onClick={() => updateOptions({ attributes: {}, attributesLabel: '' })}
+						>
+							{__('Match every variation', 'block-finder')}
+						</Button>
+					</p>
+				)}
+
+				<div>
+					<Button
+						variant="primary"
+						type="submit"
+						accessibleWhenDisabled
+						disabled={!canSubmit}
+						isBusy={isLoading}
+					>
+						{__('Find Block', 'block-finder')}
+					</Button>
+				</div>
+			</form>
 
 			{error && (
 				<Notice status="error" isDismissible={false}>
@@ -213,11 +320,10 @@ export default function BlockFinder({
 				</Notice>
 			)}
 
-			{block ? (
+			{submitted && (
 				<Suspense fallback={<Spinner />}>
 					<UsageView
-						block={block}
-						options={options}
+						criteria={submitted}
 						openLinksInNewTab={openLinksInNewTab}
 						blockLabel={blockLabel}
 						settings={settings}
@@ -229,13 +335,6 @@ export default function BlockFinder({
 						onChangeView={setView}
 					/>
 				</Suspense>
-			) : (
-				<p className="block-finder-intro">
-					{__(
-						'Choose a block to see everywhere it is used. Filter by source, status and post type, or export the results as CSV.',
-						'block-finder'
-					)}
-				</p>
 			)}
 		</div>
 	);

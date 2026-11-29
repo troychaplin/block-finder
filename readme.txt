@@ -29,7 +29,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 
 * Type-ahead block picker, including blocks hidden from the inserter (synced patterns, footnotes, deprecated blocks)
 * Type any block name to find blocks from deactivated plugins, or use a wildcard such as `my-plugin/*` to find every block from one plugin
-* Search Posts, Patterns, Templates, Template parts, Navigation menus, and Widgets at once, or filter to just the sources you need
+* Search Posts, Patterns, Templates, Template parts, and Widgets at once, or filter to just the sources you need
 * Filter by post type and post status — include drafts, pending, scheduled, and private content alongside published
 * Optionally include blocks shown through synced patterns, template parts, and navigation menus
 * Narrow a search to one block style (such as outline buttons) or block variation
@@ -39,7 +39,6 @@ No more manually opening posts one by one hoping to find the right block. Block 
 * Results use the same list and table views as the Site Editor, with sorting, filtering, and paging
 * See how many times a block appears in each piece of content, and how many of those uses are nested inside another block
 * Each result shows where the block sits, such as "Group › Columns › Column"
-* Filter results by title, or show only content where the block is nested
 
 **Find blocks from the editor:**
 
@@ -80,7 +79,7 @@ No more manually opening posts one by one hoping to find the right block. Block 
 
 = How do I search for a block? =
 
-From the editor, select a block and choose "Find other uses of this block" from its More menu. From anywhere in wp-admin, open the command palette and run "Find block usage". Or open the WordPress dashboard and find the Block Finder widget. Start typing the name of a block and pick it from the list; results appear straight away. Use the filter button to choose sources, post types, and statuses, and the search box to filter results by title.
+From the editor, select a block and choose "Find other uses of this block" from its More menu. From anywhere in wp-admin, open the command palette and run "Find block usage". Or open the WordPress dashboard and find the Block Finder widget. Start typing the name of a block and pick it from the list, choose where to search and which post statuses to include, then select Find Block. If the block has styles or variations, Block style and Block variation menus appear under the block picker.
 
 = Can I find blocks from a plugin I've deactivated? =
 
@@ -88,20 +87,20 @@ Yes. Type the block's full name, such as `my-plugin/testimonial`, and choose "Se
 
 = Does it find blocks inside synced patterns? =
 
-Turn on "Include synced patterns, template parts and menus" to also find posts and templates that show the block through a synced pattern, template part, or navigation menu. Results say where the block came from, such as "in synced pattern “Footer CTA”". Blocks inside theme or plugin patterns are always found. Synced patterns themselves can also be searched directly with the Patterns source.
+Tick "Include indirect uses" under "Search in" to also find posts and templates that show the block through a synced pattern, template part, or navigation menu. Results say where the block came from, such as "in synced pattern “Footer CTA”". Blocks inside theme or plugin patterns are always found. Synced patterns themselves can also be searched directly with the Patterns source.
 
 = Can I find a specific kind of block, like outline buttons or YouTube embeds? =
 
-Yes. When the block you pick has styles or server-registered variations, Style and Variation menus appear. Many core variations, such as embed providers, only exist in the editor: select one in the editor and choose "Find other uses of this block" to search for that variation. You can also use the REST API (`attributes[providerNameSlug]=youtube`) or WP-CLI (`--attr=providerNameSlug=youtube`).
+Yes. When the block you pick has styles or server-registered variations, Block style and Block variation menus appear under the block picker. Many core variations, such as embed providers, only exist in the editor: select one in the editor and choose "Find other uses of this block" to search for that variation. You can also use the REST API (`attributes[providerNameSlug]=youtube`) or WP-CLI (`--attr=providerNameSlug=youtube`).
 
 = Which sources can I search? =
 
 * **Posts** — all public post types that support the block editor
 * **Patterns** — user-saved synced patterns plus any registered by your theme or plugins
-* **Templates**, **Template parts**, and **Navigation menus** — Site Editor content; only available on block themes, to users who can edit the theme
+* **Templates** and **Template parts** — Site Editor content; only available on block themes, to users who can edit the theme
 * **Widgets** — block widgets in your widget areas; only available on classic themes, to users who can edit the theme
 
-By default the widget searches published posts. Remove or change the Source and Status filters to search more.
+By default the widget searches published posts. Tick more sources and statuses to search more.
 
 = What does "nested" mean? =
 

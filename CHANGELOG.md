@@ -25,11 +25,11 @@ Prefix the change with one of these keywords:
 -   Search by block variation, for variations registered on the server (e.g. Navigation Link › Page link, Template Part areas, and theme or plugin variations). REST `variation`, CLI `--variation`
 -   Attribute matching for anything else, including variations that are only registered in the editor's JavaScript: REST `attributes[providerNameSlug]=youtube`, CLI `--attr=providerNameSlug=youtube`. Dot paths reach nested values (`layout.type=flex`), and unsaved attributes fall back to the block's default
 -   The `Search_Service::search()` method accepts a sixth `$filters` argument (`attributes`, `style`)
--   Navigation menus source (`navigation`): searches `wp_navigation` menus on block themes and links to them in the Site Editor
+-   Navigation menus source (`navigation`) for REST v2 and the CLI: searches `wp_navigation` menus on block themes and links to them in the Site Editor. Not offered in the dashboard widget
 -   Widgets source (`widgets`): searches block widgets placed in widget areas on classic themes and links to the Widgets screen. Saving widgets refreshes cached results
--   Optional "Include synced patterns, template parts and menus" search: also finds the block where content shows it through a synced pattern (`core/block`), template part or navigation menu, following nested references. Available as a toggle in the widget, `follow_references` in REST v2, and `--follow-references` in the CLI. Off by default
+-   Optional "Include indirect uses" search: also finds the block where content shows it through a synced pattern (`core/block`), template part or navigation menu, following nested references. Available as a checkbox under "Search in" in the widget, `follow_references` in REST v2, and `--follow-references` in the CLI. Off by default
 -   Each instance reports `via`: the closest pattern, synced pattern, template part or navigation menu it was found in, shown in the results as e.g. "Group (in synced pattern “Footer CTA”)"
--   Rebuilt results view using DataViews, the list and table component used by the Site Editor: list and table layouts, filters for source, post type, status and nested uses, title search, sorting by title or number of uses, paging, and CSV export of all results
+-   Rebuilt results view using DataViews, the list and table component used by the Site Editor: a compact table by default (list layout available) whose columns size to their content, a result count, sorting by title or number of uses, paging, and CSV export of all results. The search form keeps the 1.x layout (block, sources, post type, statuses, Find Block). Block style and Block variation menus appear under the block picker when the chosen block has any
 -   Each result shows where the block sits (e.g. "Group › Columns › Column")
 -   Result counts are announced to screen readers
 -   REST API v2: `GET /wp-json/block-finder/v2/usage` returns JSON items (title, source, status, edit and view links, instance counts, and each instance's ancestor blocks with titles), with `X-WP-Total` / `X-WP-TotalPages` headers, prev/next `Link` headers, `_fields` support, server-side `search`, `nested`, `orderby` (`title` or `count`), `order`, `page` and `per_page`
@@ -51,7 +51,6 @@ Prefix the change with one of these keywords:
 -   REST v2 and the ability share one `Usage_Service` for validation, permission scoping, filtering, sorting and paging
 -   **Requires WordPress 6.7 or later**
 -   Template and template part edit links use the Site Editor's current URL format (`site-editor.php?p=/wp_template/{id}&canvas=edit`); registered pattern links open the Site Editor patterns screen
--   Results appear as soon as a block is picked; there is no separate Find Block button
 -   The results view loads on demand, so the dashboard only loads a small script until a search runs
 -   Cache invalidation no longer runs `DELETE … LIKE` queries against `wp_options` on every post save
 -   The `block_finder_results` filter receives a sixth argument, whether references were followed

@@ -4,10 +4,20 @@ import { DataViews } from '@wordpress/dataviews/wp';
 import type { Action, Field, View } from '@wordpress/dataviews/wp';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { download, external, pencil } from '@wordpress/icons';
-import type { Instance, Option, ReferenceType, SearchOptions, Settings, UsageItem } from '../types';
-import { viewToQuery } from '../query';
+import type {
+	Instance,
+	Option,
+	ReferenceType,
+	SearchCriteria,
+	Settings,
+	UsageItem,
+} from '../types';
+import { TABLE_LAYOUT, criteriaToQuery } from '../query';
+import { fetchAllUsage } from '../api';
+import { downloadCsv, toCsv } from '../csv';
 
-const DEFAULT_LAYOUTS = { table: {}, list: {} };
+// Switching back to the table keeps the column sizing.
+const DEFAULT_LAYOUTS = { table: { layout: TABLE_LAYOUT }, list: {} };
 
 const REFERENCE_LABELS: Record<ReferenceType, string> = {
 	pattern: __('pattern', 'block-finder'),
@@ -15,8 +25,6 @@ const REFERENCE_LABELS: Record<ReferenceType, string> = {
 	wp_template_part: __('template part', 'block-finder'),
 	wp_navigation: __('navigation menu', 'block-finder'),
 };
-import { fetchAllUsage } from '../api';
-import { downloadCsv, toCsv } from '../csv';
 
 /**
  * Distinct ancestor paths for an item, e.g. "Group › Columns › Column".
@@ -73,8 +81,10 @@ function Locations({ item }: { item: UsageItem }) {
 }
 
 interface UsageViewProps {
-	block: string;
-	options: SearchOptions;
+	/**
+	 * The submitted search, used to export every result.
+	 */
+	criteria: SearchCriteria & { block: string };
 	openLinksInNewTab?: boolean;
 	blockLabel: string;
 	settings: Settings;
@@ -87,8 +97,7 @@ interface UsageViewProps {
 }
 
 export default function UsageView({
-	block,
-	options,
+	criteria,
 	openLinksInNewTab = false,
 	blockLabel,
 	settings,
@@ -110,8 +119,6 @@ export default function UsageView({
 				type: 'text',
 				label: __('Title', 'block-finder'),
 				enableHiding: false,
-				enableGlobalSearch: true,
-				// Title matching goes through the search box (the `search` query arg).
 				filterBy: false,
 				render: ({ item }) => (
 					<a
@@ -130,7 +137,7 @@ export default function UsageView({
 				type: 'text',
 				label: __('Source', 'block-finder'),
 				elements: sourceLabels,
-				filterBy: { operators: ['isAny'] },
+				filterBy: false,
 				enableSorting: false,
 				getValue: ({ item }) => item.source,
 				render: ({ item }) => labelFor(sourceLabels, item.source),
@@ -139,9 +146,8 @@ export default function UsageView({
 				id: 'post_type',
 				type: 'text',
 				label: __('Post type', 'block-finder'),
-				description: __('Only applies to posts.', 'block-finder'),
 				elements: settings.postTypes,
-				filterBy: { operators: ['is'] },
+				filterBy: false,
 				enableSorting: false,
 				render: ({ item }) => labelFor(settings.postTypes, item.post_type),
 			},
@@ -150,7 +156,7 @@ export default function UsageView({
 				type: 'text',
 				label: __('Status', 'block-finder'),
 				elements: settings.statuses,
-				filterBy: { operators: ['isAny'] },
+				filterBy: false,
 				enableSorting: false,
 				render: ({ item }) => labelFor(settings.statuses, item.status),
 			},
@@ -172,12 +178,8 @@ export default function UsageView({
 				type: 'text',
 				label: __('Nested', 'block-finder'),
 				description: __('How many uses are inside another block.', 'block-finder'),
-				elements: [
-					{ value: 'yes', label: __('Nested inside another block', 'block-finder') },
-				],
-				filterBy: { operators: ['is'] },
+				filterBy: false,
 				enableSorting: false,
-				getValue: ({ item }) => (item.nested_count > 0 ? 'yes' : 'no'),
 				render: ({ item }) =>
 					item.nested_count > 0
 						? sprintf(
@@ -230,7 +232,7 @@ export default function UsageView({
 	async function exportCsv() {
 		setIsExporting(true);
 		try {
-			const all = await fetchAllUsage(viewToQuery(block, view, settings, options));
+			const all = await fetchAllUsage(criteriaToQuery(criteria, view));
 			const rows: Array<Array<string | number>> = [
 				[
 					__('Title', 'block-finder'),
@@ -255,45 +257,71 @@ export default function UsageView({
 					item.view_link,
 				]),
 			];
-			downloadCsv(`block-finder-${block.replace(/[^a-z0-9-]+/g, '-')}.csv`, toCsv(rows));
+			downloadCsv(
+				`block-finder-${criteria.block.replace(/[^a-z0-9-]+/g, '-')}.csv`,
+				toCsv(rows)
+			);
 		} finally {
 			setIsExporting(false);
 		}
 	}
 
 	return (
-		<DataViews<UsageItem>
-			data={items}
-			fields={fields}
-			view={view}
-			onChangeView={onChangeView}
-			actions={actions}
-			getItemId={item => `${item.source}:${item.id}`}
-			isLoading={isLoading}
-			paginationInfo={{ totalItems: total, totalPages }}
-			defaultLayouts={DEFAULT_LAYOUTS}
-			config={{ perPageSizes: [10, 20, 50, 100] }}
-			searchLabel={__('Filter by title', 'block-finder')}
-			header={
-				<Button
-					size="compact"
-					icon={download}
-					label={__('Export all results as CSV', 'block-finder')}
-					showTooltip
-					onClick={exportCsv}
-					isBusy={isExporting}
-					disabled={isExporting || total === 0}
-				/>
-			}
-			empty={
-				<p className="block-finder-empty">
-					{sprintf(
-						/* translators: %s: block title or name */
-						__('No uses of %s match these filters.', 'block-finder'),
-						blockLabel
-					)}
-				</p>
-			}
-		/>
+		<div className="block-finder-results">
+			<DataViews<UsageItem>
+				data={items}
+				fields={fields}
+				view={view}
+				onChangeView={onChangeView}
+				actions={actions}
+				getItemId={item => `${item.source}:${item.id}`}
+				isLoading={isLoading}
+				paginationInfo={{ totalItems: total, totalPages }}
+				defaultLayouts={DEFAULT_LAYOUTS}
+				config={{ perPageSizes: [10, 20, 50, 100] }}
+				empty={
+					<p className="block-finder-empty">
+						{sprintf(
+							/* translators: %s: block title or name */
+							__('No uses of %s match this search.', 'block-finder'),
+							blockLabel
+						)}
+					</p>
+				}
+			>
+				{/* The default toolbar, with a result count where the search box would be. */}
+				<div className="dataviews__view-actions block-finder-results-header">
+					<p className="block-finder-results-count">
+						{isLoading
+							? __('Searching…', 'block-finder')
+							: sprintf(
+									/* translators: %s: number of results */
+									_n(
+										'%s result found',
+										'%s results found',
+										total,
+										'block-finder'
+									),
+									total.toLocaleString()
+								)}
+					</p>
+					<div className="block-finder-results-tools">
+						<DataViews.LayoutSwitcher />
+						<DataViews.ViewConfig />
+						<Button
+							size="compact"
+							icon={download}
+							label={__('Export all results as CSV', 'block-finder')}
+							showTooltip
+							onClick={exportCsv}
+							isBusy={isExporting}
+							disabled={isExporting || total === 0}
+						/>
+					</div>
+				</div>
+				<DataViews.Layout />
+				<DataViews.Footer />
+			</DataViews>
+		</div>
 	);
 }

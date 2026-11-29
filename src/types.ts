@@ -84,7 +84,7 @@ export interface UsagePage {
 }
 
 /**
- * Search options outside the DataViews view: what counts as a match.
+ * Advanced search options: what counts as a match.
  */
 export interface SearchOptions {
 	followReferences: boolean;
@@ -107,3 +107,23 @@ export const DEFAULT_SEARCH_OPTIONS: SearchOptions = {
 	attributes: {},
 	attributesLabel: '',
 };
+
+/**
+ * Search form values. Results reflect the last submitted criteria.
+ */
+export interface SearchCriteria {
+	block: string | null;
+	/**
+	 * Source values, e.g. `post`, `pattern`.
+	 */
+	sources: string[];
+	/**
+	 * Post type slug, or `all`. Only applies to posts.
+	 */
+	postType: string;
+	/**
+	 * Only apply to posts and synced patterns.
+	 */
+	statuses: string[];
+	options: SearchOptions;
+}
