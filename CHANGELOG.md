@@ -16,6 +16,8 @@ Prefix the change with one of these keywords:
 
 ## [Unreleased]
 
+## [2.0.0]
+
 ### Added
 
 -   Editor integration (post and site editors): "Find other uses of this block" in the block's More menu, and a matching command in the command palette when a block is selected. Results open in a modal, with links opening in a new tab. When the block is a variation, such as a YouTube embed, results are narrowed to that variation, with a one-click option to match every variation

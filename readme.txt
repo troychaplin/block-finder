@@ -5,15 +5,15 @@ Tags: blocks, gutenberg, search, site editor, patterns
 Requires at least: 6.7
 Requires PHP: 8.0
 Tested up to: 7.2
-Stable tag: 1.2.0
+Stable tag: 2.0.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Find any block, anywhere on your site — posts, patterns, templates, template parts, menus, and widgets.
+Find any block, anywhere on your site — posts, patterns, templates, template parts, and widgets.
 
 == Description ==
 
-**Ever needed to track down where a specific block is being used?** Block Finder adds a dashboard widget that searches your entire site for any core or custom block. Pick a block and instantly see every place it appears — along with a count of how many times it's used, whether it's nested inside another block, and a direct link to edit that content.
+**Ever needed to track down where a specific block is being used?** Block Finder adds a dashboard widget that searches your entire site for any core or custom block. Pick a block, choose where to look, and see every place it appears — along with a count of how many times it's used, how many of those uses are nested inside another block, and a direct link to edit that content.
 
 No more manually opening posts one by one hoping to find the right block. Block Finder does the searching so you don't have to.
 
@@ -29,16 +29,16 @@ No more manually opening posts one by one hoping to find the right block. Block 
 
 * Type-ahead block picker, including blocks hidden from the inserter (synced patterns, footnotes, deprecated blocks)
 * Type any block name to find blocks from deactivated plugins, or use a wildcard such as `my-plugin/*` to find every block from one plugin
-* Search Posts, Patterns, Templates, Template parts, and Widgets at once, or filter to just the sources you need
+* Search Posts, Patterns, Templates, Template parts, and Widgets at once, or tick just the sources you need
 * Filter by post type and post status — include drafts, pending, scheduled, and private content alongside published
-* Optionally include blocks shown through synced patterns, template parts, and navigation menus
+* Include indirect uses: when a block sits inside a synced pattern or template part, also list the posts and templates that use it
 * Narrow a search to one block style (such as outline buttons) or block variation
 
 **Understand what you find:**
 
-* Results use the same list and table views as the Site Editor, with sorting, filtering, and paging
+* Results appear in a compact table (or list) built with the same DataViews component as the Site Editor, with a result count, sorting, and paging
 * See how many times a block appears in each piece of content, and how many of those uses are nested inside another block
-* Each result shows where the block sits, such as "Group › Columns › Column"
+* Turn on the Location column to see where the block sits, such as "Group › Columns › Column"
 
 **Find blocks from the editor:**
 
@@ -87,7 +87,7 @@ Yes. Type the block's full name, such as `my-plugin/testimonial`, and choose "Se
 
 = Does it find blocks inside synced patterns? =
 
-Tick "Include indirect uses" under "Search in" to also find posts and templates that show the block through a synced pattern, template part, or navigation menu. Results say where the block came from, such as "in synced pattern “Footer CTA”". Blocks inside theme or plugin patterns are always found. Synced patterns themselves can also be searched directly with the Patterns source.
+Tick "Include indirect uses" under "Search in" to also find posts and templates that show the block through a synced pattern or template part. Results say where the block came from, such as "in synced pattern “Footer CTA”". Blocks inside theme or plugin patterns are always found. Synced patterns themselves can also be searched directly with the Patterns source.
 
 = Can I find a specific kind of block, like outline buttons or YouTube embeds? =
 
@@ -116,7 +116,7 @@ Yes. Any public post type that supports the block editor is automatically includ
 
 = Does it work with classic themes? =
 
-Yes. Post, pattern, and custom post type searches work on any theme, and classic themes can also search block widgets. Template, template part, and navigation menu search requires a block theme because those only exist in the Site Editor.
+Yes. Post, pattern, and custom post type searches work on any theme, and classic themes can also search block widgets. Template and template part search requires a block theme because those only exist in the Site Editor.
 
 = How do I uninstall? =
 
@@ -126,8 +126,8 @@ Deactivate and delete the plugin from the Plugins page. All cached search data i
 
 1. Block Finder dashboard widget ready to search various content types.
 2. Type ahead helps you easily find blocks in a list.
-3. Search results for published and draft posts containing the core paragraph block.
-4. Search results for the core group block in patterns and template parts.
+3. Search results for published posts containing the Paragraph block.
+4. Search results for the Group block in templates and template parts.
 
 == Changelog ==
 
