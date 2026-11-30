@@ -16,6 +16,12 @@ Prefix the change with one of these keywords:
 
 ## [Unreleased]
 
+## [2.0.1]
+
+### Fixed
+
+-   Fatal error after updating to 2.0.0 ("Class Block_Finder\REST_Usage_Controller not found"). The 2.0.0 package shipped an outdated Composer autoloader that did not include the classes added in 2.0
+
 ## [2.0.0]
 
 ### Added

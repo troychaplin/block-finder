@@ -5,7 +5,7 @@ Tags: blocks, gutenberg, search, site editor, patterns
 Requires at least: 6.7
 Requires PHP: 8.0
 Tested up to: 7.2
-Stable tag: 2.0.0
+Stable tag: 2.0.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -134,6 +134,9 @@ Deactivate and delete the plugin from the Plugins page. All cached search data i
 View the full [changelog](https://github.com/troychaplin/block-finder/blob/main/CHANGELOG.md) on GitHub.
 
 == Upgrade Notice ==
+
+= 2.0.1 =
+Fixes a fatal error after updating to 2.0.0. Update immediately if you installed 2.0.0.
 
 = 2.0.0 =
 Requires WordPress 6.7 or later. The v1 REST endpoint (`block-finder/v1/search`) has been removed; integrations should use `block-finder/v2/usage`.

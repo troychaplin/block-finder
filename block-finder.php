@@ -4,7 +4,7 @@
  * Description:       This plugin provides a dashboard to search for specific blocks
  * Requires at least: 6.7
  * Requires PHP:      8.0
- * Version:           2.0.0
+ * Version:           2.0.1
  * Author:            Troy Chaplin
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Define plugin version.
-define( 'BLOCK_FINDER_VERSION', '2.0.0' );
+define( 'BLOCK_FINDER_VERSION', '2.0.1' );
 
 // Load the bundled Composer autoloader if it hasn't been provided already.
 if ( ! class_exists( Block_Finder\Plugin_Paths::class ) && file_exists( __DIR__ . '/vendor/autoload.php' ) ) {

@@ -3,7 +3,7 @@
         'name' => 'troychaplin/block-finder',
         'pretty_version' => 'dev-main',
         'version' => 'dev-main',
-        'reference' => '2d9454c6d575af8a4145c817be0de980de66fd0e',
+        'reference' => 'ab3f5d0a906d7be3a6f42807a9fd1298acc68f41',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -49,7 +49,7 @@
         'troychaplin/block-finder' => array(
             'pretty_version' => 'dev-main',
             'version' => 'dev-main',
-            'reference' => '2d9454c6d575af8a4145c817be0de980de66fd0e',
+            'reference' => 'ab3f5d0a906d7be3a6f42807a9fd1298acc68f41',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
